@@ -98,7 +98,17 @@ export interface UsersData {
    * counts it too, so the last Management person can't go until it resolves.
    */
   managementOpen?: boolean;
+  /**
+   * The Tier 1 DOWN step that names Management, read from the policy (D-078): the Users words say its
+   * level and delay ("L2", "+30 min") instead of the board's fixed ones. Null when no step names it.
+   */
+  managementStep?: { level: number; delayMin: number } | null;
 }
+
+/** "L2" — the Management step's level from the policy (the board's L2 until a step names it). */
+const mgLevel = (d: UsersData) => `L${d.managementStep?.level ?? 2}`;
+/** "+30 min" — the Management step's delay from the policy. */
+const mgDelay = (d: UsersData) => `+${d.managementStep?.delayMin ?? 30} min`;
 
 /**
  * The CEO's Tier 1 DOWN steps in words (Users board `esc`, §43.1): since D-078 the L3 FYI only; an
@@ -143,14 +153,14 @@ export function managementRoleBox(
     return {
       title,
       lines: [
-        `Can’t ${verb}: Tier 1 DOWN L2 goes to Management and ${p.name} is the last one. Change the L2 step on Escalation first, or set someone else as Management.`,
+        `Can’t ${verb}: Tier 1 DOWN ${mgLevel(d)} goes to Management and ${p.name} is the last one. Change the ${mgLevel(d)} step on Escalation first, or set someone else as Management.`,
       ],
       blocks: true,
     };
   if (!rest.length && d.managementOpen)
     return { title, lines: [openRefusal(`Can’t ${verb}`, p.name)], blocks: true };
   if (!d.managementUsed) return { title, lines: [], blocks: false };
-  return { title, lines: [`Tier 1 DOWN L2 still goes to ${andList(rest)}.`], blocks: false };
+  return { title, lines: [`Tier 1 DOWN ${mgLevel(d)} still goes to ${andList(rest)}.`], blocks: false };
 }
 
 /** The role-change / deactivate dialog's description (spec §14.9, §34). */
@@ -570,7 +580,7 @@ export interface ManagementRow {
 }
 
 /** D-078 (§43.6): the sheet fact of a Management Admin. */
-export const MANAGEMENT_FACT = 'Gets the L2 step on Tier 1 DOWN';
+export const managementFact = (d: UsersData) => `Gets the ${mgLevel(d)} step on Tier 1 DOWN`;
 
 /**
  * Why "Set as Management…" is off (§43.3), or null: only an Admin, and one with a Chat id (Management is
@@ -619,14 +629,17 @@ export function managementDialog(
     on || others.length
       ? null
       : d.managementUsed
-        ? `Can’t remove: Tier 1 DOWN L2 goes to Management and ${p.name} is the last one. Change the L2 step on Escalation first, or set someone else as Management.`
+        ? `Can’t remove: Tier 1 DOWN ${mgLevel(d)} goes to Management and ${p.name} is the last one. Change the ${mgLevel(d)} step on Escalation first, or set someone else as Management.`
         : d.managementOpen
           ? openRefusal('Can’t remove', p.name)
           : null;
   if (on) {
     rows.push(
       d.managementUsed
-        ? { icon: 'plus', text: 'Gets the L2 step on Tier 1 DOWN (+30 min, @mentioned in Chat + email).' }
+        ? {
+            icon: 'plus',
+            text: `Gets the ${mgLevel(d)} step on Tier 1 DOWN (${mgDelay(d)}, @mentioned in Chat + email).`,
+          }
         : {
             icon: 'info',
             text: 'No escalation step goes to Management yet — they get no step as Management until Tier 1 DOWN L2 is set to Management on Escalation.',
@@ -648,9 +661,11 @@ export function managementDialog(
     rows.push(
       ...(d.managementUsed
         ? [
-            { icon: 'minus' as const, text: 'No longer gets the L2 step on Tier 1 DOWN.' },
+            { icon: 'minus' as const, text: `No longer gets the ${mgLevel(d)} step on Tier 1 DOWN.` },
             { icon: 'plus' as const, text: 'Told again as an Admin on every escalation step.' },
-            ...(others.length ? [{ icon: 'info' as const, text: `L2 still goes to ${and(others)}.` }] : []),
+            ...(others.length
+              ? [{ icon: 'info' as const, text: `${mgLevel(d)} still goes to ${and(others)}.` }]
+              : []),
           ]
         : [
             {
@@ -677,8 +692,8 @@ export function managementDialog(
         ? `${p.name} is Management · logged`
         : `${p.name} removed from Management · logged`
       : on
-        ? `${p.name} is now Management · gets Tier 1 DOWN L2 · logged`
-        : `${p.name} left Management · Tier 1 DOWN L2 now goes to ${others.join(', ')} · logged`,
+        ? `${p.name} is now Management · gets Tier 1 DOWN ${mgLevel(d)} · logged`
+        : `${p.name} left Management · Tier 1 DOWN ${mgLevel(d)} now goes to ${others.join(', ')} · logged`,
   };
 }
 
@@ -713,7 +728,7 @@ export function sheetFacts(d: UsersData, r: UserRow): { k: string; v: string }[]
           {
             k: 'Management',
             v: d.managementUsed
-              ? MANAGEMENT_FACT
+              ? managementFact(d)
               : 'Left out of the Admin steps — no step goes to Management yet',
           },
         ]

@@ -351,6 +351,24 @@ describe('render — L2 Management (D-078)', () => {
     expect(m.text).toContain('Next step: L3 FYI (CEO + Bua, no call) at 10:48');
   });
 
+  it('Management’s L2 email: Already told names the client-update AM (EmailAlert L2)', () => {
+    const email = (dueAt: string | null) =>
+      renderEmail(
+        row(
+          'step_fired',
+          { level: 2, severity: 'down', elapsedMin: 30, mentioned: ['u-vee'], fyi: [], asFyi: false },
+          { channel: 'email', user_id: 'u-vee' },
+        ),
+        { ...t1, state: 'escalated', escalation_level: 2, client_update_due_at: dueAt },
+        { id: 'u-vee', display_name: 'Vee', email: 'vee@example.test' },
+        appUrl,
+        thread,
+      )!.text;
+    expect(email('2026-09-25T03:03:41Z')).toMatch(/Already told: .* · Bua \(client update\) 10:03/);
+    // The track hadn't fired, or fires later: no AM in the row.
+    expect(email(null)).not.toContain('(client update)');
+  });
+
   it('the L1 emails name Management next (EmailAlert L1)', () => {
     const l1 = (to: { id: string; display_name: string; email: string }, asFyi: boolean) =>
       renderEmail(
