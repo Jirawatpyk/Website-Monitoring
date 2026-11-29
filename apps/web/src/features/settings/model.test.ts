@@ -6,7 +6,9 @@ import {
   changeDialogText,
   gainsLoses,
   managementBlockedWhy,
+  ceoStepsLine,
   managementDialog,
+  managementRoleBox,
   missingPicks,
   oncallOf,
   reassignPayload,
@@ -72,7 +74,13 @@ describe('Management (D-078, spec §43.3–5)', () => {
   });
 
   it.each([
-    ['no step uses it yet', false, vee, [], /^No escalation step goes to Management yet — nothing changes/],
+    [
+      'no step uses it yet',
+      false,
+      vee,
+      [],
+      /^No escalation step goes to Management yet — they get no step as Management until/,
+    ],
     ['set, with Tao still outside Management', true, vee, [], /^Gets the L2 step on Tier 1 DOWN/],
   ])('set · %s', (_, used, who, extra, first) => {
     const w = managementDialog(
@@ -80,13 +88,13 @@ describe('Management (D-078, spec §43.3–5)', () => {
       who,
     );
     expect(w.title).toBe('Set Vee as Management?');
-    expect(w.lines[0]).toMatch(first);
+    expect(w.rows[0]!.text).toMatch(first);
     // D-078 (3b): from the next step; the email promise sits in the description
+    // The Admin token changes at once either way (D-078 3a), so the description is the same.
     expect(w.description).toBe(
-      used
-        ? 'Takes effect from the next escalation step that fires. Vee stays an Admin. Vee gets an email saying what changed.'
-        : 'Vee gets an email saying what changed.',
+      'Takes effect from the next escalation step that fires. Vee stays an Admin and gets an email saying what changed.',
     );
+    void used;
     expect(w.placeholder).not.toMatch(/Bua|Vee|Tao/);
   });
 
@@ -95,7 +103,7 @@ describe('Management (D-078, spec §43.3–5)', () => {
       managementUsed: true,
       people: people([vee]).map((p) => (p.id === 'tao' ? { ...p, management: true } : p)),
     });
-    expect(managementDialog(d, vee).lines).toContain(
+    expect(managementDialog(d, vee).rows.map((r) => r.text)).toContain(
       'Every active Admin would then be Management, so L1 tells only the backup — no Admin.',
     );
   });
@@ -109,18 +117,102 @@ describe('Management (D-078, spec §43.3–5)', () => {
     });
     const w = managementDialog(d, { ...vee, management: true });
     expect(w.title).toBe('Remove Vee from Management?');
-    expect(w.lines).toEqual([
-      'No longer gets the L2 step on Tier 1 DOWN.',
-      'Told at L1 again as an Admin (Chat + email).',
-      'L2 still goes to Tao.',
+    expect(w.rows).toEqual([
+      { icon: 'minus', text: 'No longer gets the L2 step on Tier 1 DOWN.' },
+      { icon: 'plus', text: 'Told again as an Admin on every escalation step.' },
+      { icon: 'info', text: 'L2 still goes to Tao.' },
     ]);
-    expect(w.done).toBe('Vee removed from Management · logged');
+    expect(w.refuse).toBeNull();
+    expect(w.refuseOpensEscalation).toBe(false);
+    expect(w.done).toBe('Vee left Management · Tier 1 DOWN L2 now goes to Tao · logged');
   });
 
-  it('the role dialog says the tag goes with the role (§43.5)', () => {
-    expect(changeDialogText('Vee', false, false, true)).toBe(
-      'Takes effect as soon as you confirm. Vee will also leave Management.',
+  it('the tag leaves the Admin steps at once, even before a step names Management (D-078 3a)', () => {
+    const d = data({ managementUsed: false, people: people([vee]) });
+    expect(managementDialog(d, vee).rows.map((r) => r.text)).toContain(
+      'No longer told as an Admin on any escalation step.',
     );
+    const back = managementDialog(
+      data({ managementUsed: false, people: people([{ ...vee, management: true }]) }),
+      { ...vee, management: true },
+    );
+    expect(back.rows).toEqual([{ icon: 'plus', text: 'Told again as an Admin on every escalation step.' }]);
+  });
+
+  it('every Admin would be Management: L1 and Tier 2–3 warnings, allowed (D-078 3f)', () => {
+    const d = data({ people: people([vee]).map((p) => (p.id === 'tao' ? { ...p, management: true } : p)) });
+    const warn = managementDialog(d, vee).rows.filter((r) => r.icon === 'warn');
+    expect(warn.map((r) => r.text)).toEqual([
+      'Every active Admin would then be Management, so L1 tells only the backup — no Admin.',
+      'Tier 2–3 Admin steps would then tell no Admin.',
+    ]);
+  });
+
+  it('an open incident’s plan still names Management: the last one stays (spec-check M1)', () => {
+    const mgVee = { ...vee, management: true };
+    const d = data({ managementUsed: false, managementOpen: true, people: people([mgVee]) });
+    // Escalation can't fix an open incident's plan: Close only (spec re-check M3).
+    expect(managementDialog(d, mgVee).refuseOpensEscalation).toBe(false);
+    expect(managementDialog(d, mgVee).refuse).toBe(
+      'Can’t remove: an open incident still asks Management at L2 and Vee is the last one. Try again once it’s resolved, or set someone else as Management.',
+    );
+    expect(managementRoleBox(d, mgVee, true, 'viewer')).toMatchObject({
+      blocks: true,
+      lines: [expect.stringMatching(/^Can’t deactivate: an open incident still asks Management/)],
+    });
+  });
+
+  it('remove the last one while a step uses it: only the refusal (§43.5)', () => {
+    const d = data({ managementUsed: true, people: people([{ ...vee, management: true }]) });
+    const w = managementDialog(d, { ...vee, management: true });
+    expect(w.refuse).toBe(
+      'Can’t remove: Tier 1 DOWN L2 goes to Management and Vee is the last one. Change the L2 step on Escalation first, or set someone else as Management.',
+    );
+    expect(w.rows).toEqual([]);
+    expect(w.description).toBeUndefined();
+    // Nothing uses the token yet: removing the last one is fine.
+    expect(managementDialog({ ...d, managementUsed: false }, { ...vee, management: true }).refuse).toBeNull();
+  });
+
+  it('the role dialog box: the tag goes with the role; the last one blocks (§43.5)', () => {
+    const mgVee = { ...vee, management: true };
+    const tagged = (more: UsersData['people'], used = true) =>
+      data({ managementUsed: used, people: people([mgVee, ...more]) });
+    expect(managementRoleBox(tagged([]), mgVee, false, 'admin')).toBeNull();
+    expect(managementRoleBox(tagged([]), vee, true, 'viewer')).toBeNull();
+    expect(managementRoleBox(tagged([], false), mgVee, false, 'responder')).toEqual({
+      title: 'Vee will also leave Management.',
+      lines: [],
+      blocks: false,
+    });
+    const pim = { ...vee, id: 'pim', name: 'Pim', management: true };
+    expect(managementRoleBox(tagged([pim]), mgVee, true, 'viewer')).toEqual({
+      title: 'Vee will also leave Management.',
+      lines: ['Tier 1 DOWN L2 still goes to Pim.'],
+      blocks: false,
+    });
+    expect(managementRoleBox(tagged([]), mgVee, true, 'viewer')).toMatchObject({
+      blocks: true,
+      lines: [
+        expect.stringMatching(
+          /^Can’t deactivate: Tier 1 DOWN L2 goes to Management and Vee is the last one./,
+        ),
+      ],
+    });
+    expect(managementRoleBox(tagged([]), mgVee, false, 'responder')?.lines[0]).toMatch(
+      /^Can’t change the role:/,
+    );
+  });
+
+  it('the CEO’s steps come from the Tier 1 policy (§43.1)', () => {
+    const l3 = { level: 3, delayMin: 60, targets: ['ceo', 'site_am'], fyi: true };
+    expect(ceoStepsLine([{ level: 1, delayMin: 15, targets: ['backup'] }, l3])).toBe(
+      'Tier 1 DOWN · L3 FYI (+60 min, also after an ack)',
+    );
+    expect(ceoStepsLine([{ level: 2, delayMin: 30, targets: ['ceo'] }, l3])).toBe(
+      'Tier 1 DOWN · L2 (+30 min) · L3 FYI (+60 min, also after an ack)',
+    );
+    expect(ceoStepsLine([])).toBeNull();
   });
 });
 
@@ -213,7 +305,7 @@ describe('usageOf — Used in (§14.9, Done-when 2)', () => {
     expect(owner.sites![0]!.hint).toBe('Backup here: Arm');
     expect(owner.sites![0]!.options.map((o) => o.value)).toEqual(['tao', 'ploy']);
     expect(items[1]!.sites![0]!.options.map((o) => o.value)).toEqual(['tao', 'arm']);
-    expect(items[5]!.detail).toMatch(/gets the CEO step on Tier 1 DOWN/);
+    expect(items[5]!.detail).toMatch(/gets no escalation step, only the daily digest/);
     expect(usageSummary(items)).toBe('3 of 3 need a new person');
   });
 
