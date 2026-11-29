@@ -8,6 +8,7 @@ import {
   managementBlockedWhy,
   ceoStepsLine,
   managementDialog,
+  managementFact,
   managementRoleBox,
   missingPicks,
   oncallOf,
@@ -202,6 +203,26 @@ describe('Management (D-078, spec §43.3–5)', () => {
     expect(managementRoleBox(tagged([]), mgVee, false, 'responder')?.lines[0]).toMatch(
       /^Can’t change the role:/,
     );
+  });
+
+  it('the Management step’s level and delay come from the policy, not the board’s L2 / +30', () => {
+    const mgVee = { ...vee, management: true };
+    const pim = { ...vee, id: 'pim', name: 'Pim', management: true };
+    const d = data({
+      managementUsed: true,
+      managementStep: { level: 3, delayMin: 45 },
+      people: people([vee, pim]),
+    });
+    expect(managementDialog(d, vee).rows[0]).toEqual({
+      icon: 'plus',
+      text: 'Gets the L3 step on Tier 1 DOWN (+45 min, @mentioned in Chat + email).',
+    });
+    expect(managementDialog(d, vee).done).toBe('Vee is now Management · gets Tier 1 DOWN L3 · logged');
+    const both = data({ ...d, people: people([mgVee, pim]) });
+    expect(managementRoleBox(both, mgVee, true, 'viewer')?.lines).toEqual([
+      'Tier 1 DOWN L3 still goes to Pim.',
+    ]);
+    expect(managementFact(d)).toBe('Gets the L3 step on Tier 1 DOWN');
   });
 
   it('the CEO’s steps come from the Tier 1 policy (§43.1)', () => {

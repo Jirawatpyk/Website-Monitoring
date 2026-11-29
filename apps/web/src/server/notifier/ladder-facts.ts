@@ -177,6 +177,23 @@ const tokenWords = (i: IncidentFacts, token: EscalationTarget) =>
  * everyone told before it ("Arm, Ploy, Tao informed"), who acknowledged (the FYI), and whether the step
  * carries the voice call that stays off.
  */
+/**
+ * The client-update AM in "Already told" (EmailAlert L2: "Bua (client update) 10:03"): the track fired
+ * (`client_update_due_at`) no later than this step, with an AM who isn't this step's own reader. A
+ * `noAm` track told the Admins, who are named by their own steps already.
+ */
+function clientUpdateTold(
+  i: IncidentFacts,
+  own: ReadonlySet<string>,
+  sentOn: Date | null,
+  toldWhen: (at: Date) => string,
+): string[] {
+  const due = i.client_update_due_at ? new Date(i.client_update_due_at) : null;
+  const am = i.sites.client?.am?.display_name;
+  if (!due || !am || own.has(am) || (sentOn && due > sentOn)) return [];
+  return [`${am} (client update) ${toldWhen(due)}`];
+}
+
 export function stepFactsOf(i: IncidentFacts, context: unknown) {
   const ctx = contextOf(context as never);
   const plan = planOf(i);
@@ -232,6 +249,9 @@ export function stepFactsOf(i: IncidentFacts, context: unknown) {
       return names.length && at ? `${names.join(' + ')} ${toldWhen(at)}` : null;
     })
     .filter((x): x is string => !!x)
+    // EmailAlert L2: "… · Bua (client update) 10:03" — the AM the client-update track @mentioned
+    // before this step (S11, D-052); not when the AM is this step's own reader.
+    .concat(clientUpdateTold(i, own, sentOn, toldWhen))
     .join(' · ');
   const ackedAt = typeof ctx.ackedAt === 'string' ? new Date(ctx.ackedAt) : null;
   const stopsThrough = Math.max(1, ...(plan?.steps ?? []).filter((s) => !s.fyi).map((s) => s.level));

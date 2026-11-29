@@ -120,6 +120,12 @@ export async function loadUsersData(db: DbClient, viewerId: string, now: Date): 
       ackedBy: i.acked_by!,
     })),
     managementUsed: allSteps.some((s) => s.targets.includes('management')),
+    managementStep: (() => {
+      const s = allSteps
+        .filter((x) => x.policy_id === t1?.id && !x.fyi && x.targets.includes('management'))
+        .sort((a, b) => a.level - b.level)[0];
+      return s ? { level: s.level, delayMin: s.delay_min } : null;
+    })(),
     managementOpen: (check('incidents', plans) ?? []).some((i) => planNamesManagement(i.escalation_plan)),
     ceoSteps: ceoStepsLine(
       allSteps
