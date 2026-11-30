@@ -666,14 +666,19 @@ function drafts(f: GuideFacts): Draft[] {
           },
           {
             title: 'Write the root cause',
-            text: 'Pick a category, say what happened and, if you know, what fixed it. “Unknown — keep investigating” saves your notes but keeps the incident open.',
+            // D-077: the preventive action is optional and internal (never in the client PDF).
+            text: 'Pick a category, say what happened and, if you know, what fixed it and the preventive action — how it won’t happen again (internal: it shows on the incident and in the weekly summary, never in the client report). “Unknown — keep investigating” saves your notes but keeps the incident open.',
           },
           {
             title: 'Press Resolve',
             badge: 'resolved',
             text: 'Resolve opens once the site has recovered and the client update is done; the dialog waits for the root cause. Like an ack, it’s held 10 s with Undo — “Posting to Chat and email in N s — nothing is sent until then”.',
             gates: [
-              { t: 'OK for 2 rounds', d: 'The site has passed two check rounds in a row.' },
+              {
+                t: 'OK for 2 rounds',
+                // D-079: a stopped site has no rounds left to pass.
+                d: 'The site has passed two check rounds in a row. Not needed once the site’s monitoring is stopped: its downtime ends at the stop.',
+              },
               {
                 t: 'Client update marked — or not required',
                 d: `Required only if the track fired (Tier 1 DOWN reaching ${updT1} min, Tier 2 DOWN reaching ${updT2} min inside response hours). Met by Mark client updated or Not needed + a reason.`,
