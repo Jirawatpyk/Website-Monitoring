@@ -377,6 +377,11 @@ S16 (D-062, D-007). Settings › Users is `/settings/users`, Admins only.
   - add or remove their access to Vercel, Supabase, the VPS and GitHub;
   - remove their real phone number from the Admins' contact lists.
 - **Their Chat id** is set on My profile by the person or an Admin. Without it, they get no @mentions.
+- **Management (D-078):**
+  - A tag on an Admin with a Chat id. Set or remove it from the row's ⋯ menu, with a note.
+  - Today the tag is on Bua and Viraphong. Tier 1 DOWN L2 (+30 min) goes to them.
+  - A tagged Admin is left out of the Admin steps on every policy.
+  - The last Management person can't be removed, demoted or deactivated while an escalation step or an open incident still names Management. Change Tier 1 L2 on Escalation first, or tag someone else.
 
 ## Settings: hours, holidays, forbidden words, alert channels
 
