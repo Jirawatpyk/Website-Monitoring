@@ -111,6 +111,9 @@ export function WeeklySection({ weekly }: { weekly: WeeklyRecipients | null }) {
               </li>
             )}
           </ul>
+          <p className="m-0 border-t border-border-subtle px-4 py-3 text-xs text-fg-secondary md:hidden">
+            The list changes on a larger screen.
+          </p>
           {!weekly.ready && (
             <p className="m-0 border-t border-border-subtle px-4 py-3 text-xs text-fg-secondary md:px-5">
               Adding people opens in a minute, once the update finishes.
