@@ -577,7 +577,13 @@ export async function loadCeoIds(db: DbClient): Promise<string[]> {
 export async function loadWeeklyRecipientIds(db: DbClient): Promise<string[]> {
   const [ceos, added] = await Promise.all([
     loadCeoIds(db),
-    db.from('profiles').select('id').eq('gets_weekly_summary', true).eq('is_active', true),
+    db
+      .from('profiles')
+      .select('id')
+      .eq('gets_weekly_summary', true)
+      .eq('is_active', true)
+      // The summary covers every client: staff only (the SQL refuses anyone else too).
+      .in('role', ['admin', 'responder', 'stakeholder', 'viewer']),
   ]);
   if (added.error?.code === '42703') {
     console.error(JSON.stringify({ event: 'weekly_recipients_flag_missing' }));

@@ -31,6 +31,17 @@ describe('weeklyRecipientsOf (D-080)', () => {
     expect(recipientsLine(r)).toBe('3 people get it by email');
   });
 
+  it('a flagged person the CEO rule also covers stays removable, marked; a client login never shows', () => {
+    const r = weeklyRecipientsOf(
+      [P('u1', 'Ceo', 'stakeholder', true), P('u9', 'Client', 'client')],
+      new Set(),
+      true,
+    );
+    expect(r.ceo).toEqual([]);
+    expect(r.added).toEqual([{ id: 'u1', name: 'Ceo', role: 'Stakeholder', alsoCeo: true }]);
+    expect(r.others).toEqual([]);
+  });
+
   it('counts one and none', () => {
     const one = weeklyRecipientsOf([P('u1', 'Ceo', 'stakeholder')], new Set(), false);
     expect(recipientsLine(one)).toBe('1 person gets it by email');

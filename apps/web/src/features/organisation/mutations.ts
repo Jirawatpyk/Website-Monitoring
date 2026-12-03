@@ -209,7 +209,7 @@ export async function setWeekly(input: SetWeeklyInput, { db }: OrganisationDeps)
   if (error.code === '42501')
     return { ok: false, message: 'Only an Admin can change who gets the weekly summary.' };
   if (error.code === 'P0002') return { ok: false, message: 'That person doesn’t have access any more.' };
-  if (error.hint === 'note_required' || error.hint === 'note_too_long')
+  if (error.hint === 'note_required' || error.hint === 'note_too_long' || error.hint === 'not_staff')
     return { ok: false, message: `${error.message}.` };
   // The deploy runs before `migrate-production`: for those minutes the function doesn't exist yet.
   if (error.code === 'PGRST202')

@@ -76,14 +76,16 @@ export async function loadHolidays(db: Pick<ServerClient, 'from'>, now: Date): P
  * flag (the deploy runs first) the CEO rule alone, with Add waiting. A failed read leaves the section
  * saying so, not the page.
  */
-export async function loadWeeklyRecipients(
-  db: Pick<ServerClient, 'from'>,
-  amIds: ReadonlySet<string>,
-): Promise<WeeklyRecipients | null> {
-  const full = await db
-    .from('profiles')
-    .select('id, display_name, role, gets_weekly_summary')
-    .eq('is_active', true);
+export async function loadWeeklyRecipients(db: Pick<ServerClient, 'from'>): Promise<WeeklyRecipients | null> {
+  const [full, clients] = await Promise.all([
+    db.from('profiles').select('id, display_name, role, gets_weekly_summary').eq('is_active', true),
+    db.from('clients').select('am_user_id').not('am_user_id', 'is', null),
+  ]);
+  if (clients.error) {
+    console.error(JSON.stringify({ event: 'weekly_recipients_unreadable' }));
+    return null;
+  }
+  const amIds = new Set(clients.data.flatMap((c) => (c.am_user_id ? [c.am_user_id] : [])));
   if (!full.error) return weeklyRecipientsOf(full.data, amIds, true);
   if (full.error.code === '42703') {
     console.error(JSON.stringify({ event: 'weekly_recipients_flag_missing' }));
@@ -98,18 +100,17 @@ const hhmm = (t: string) => minutesToClock(timeToMinutes(t));
 
 /** The Organisation page for an Admin (RLS as the user: staff read; the storage RPC is Admin-only). */
 export async function loadOrganisation(db: ServerClient, now = new Date()): Promise<OrganisationData> {
-  const [settings, sites, clients, storage, holidays, phrases] = await Promise.all([
+  const [settings, sites, clients, storage, holidays, phrases, weekly] = await Promise.all([
     db.from('organisation_settings').select('response_start, response_end, response_days').single(),
     db.from('sites').select('name, tier, client_id').eq('is_active', true).order('name'),
     db
       .from('clients')
-      .select(
-        'id, name, is_internal, language, am_user_id, am:profiles!clients_am_user_id_fkey(display_name)',
-      )
+      .select('id, name, is_internal, language, am:profiles!clients_am_user_id_fkey(display_name)')
       .order('name'),
     db.rpc('organisation_storage'),
     loadHolidays(db, now),
     loadPhrases(db),
+    loadWeeklyRecipients(db),
   ]);
   if (settings.error) throw new Error(`organisation_settings: ${settings.error.message}`);
   if (sites.error) throw new Error(`sites: ${sites.error.message}`);
@@ -118,10 +119,6 @@ export async function loadOrganisation(db: ServerClient, now = new Date()): Prom
     console.error(JSON.stringify({ event: 'organisation_storage_unreadable', error: storage.error.message }));
   }
 
-  const weekly = await loadWeeklyRecipients(
-    db,
-    new Set(clients.data.flatMap((c) => (c.am_user_id ? [c.am_user_id] : []))),
-  );
   const live = sites.data;
   const daySet = daySetOf(settings.data.response_days);
   const from = hhmm(settings.data.response_start);

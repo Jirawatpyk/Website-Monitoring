@@ -61,6 +61,10 @@ begin
   if v.gets_weekly_summary = p_on then
     return;
   end if;
+  -- The summary covers every client: staff only (a client login sees its own sites, PRD §3).
+  if p_on and v.role not in ('admin', 'responder', 'stakeholder', 'viewer') then
+    raise exception 'Only staff can get the weekly summary' using errcode = '22023', hint = 'not_staff';
+  end if;
 
   update public.profiles set gets_weekly_summary = p_on where id = p_user_id;
   insert into public.audit_log (actor_id, action, entity, entity_id, before, after)

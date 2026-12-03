@@ -47,11 +47,15 @@ describe('loadHolidays (S17 PR 3a)', () => {
   });
 });
 
-/** A `from('profiles').select(cols).eq(…)` chain answering per selected column list. */
-function fakePeople(answer: (cols: string) => Result) {
+/** `from('profiles').select(cols).eq(…)` answering per column list; clients: the AM ids. */
+function fakePeople(
+  answer: (cols: string) => Result,
+  ams: Result = { data: [{ am_user_id: 'u3' }], error: null },
+) {
   const selects: string[] = [];
-  const from = vi.fn(() => ({
+  const from = vi.fn((table: string) => ({
     select: (cols: string) => {
+      if (table === 'clients') return { not: () => Promise.resolve(ams) };
       selects.push(cols);
       return { eq: () => Promise.resolve(answer(cols)) };
     },
@@ -62,14 +66,21 @@ function fakePeople(answer: (cols: string) => Result) {
 const PERSON = { id: 'u1', display_name: 'Ceo', role: 'stakeholder' };
 
 describe('loadWeeklyRecipients (D-080)', () => {
-  it('reads the flag', async () => {
+  it('reads the flag and the AMs; a client login is never listed', async () => {
     const { db } = fakePeople(() => ({
-      data: [PERSON, { id: 'u2', display_name: 'Neung', role: 'viewer', gets_weekly_summary: true }],
+      data: [
+        PERSON,
+        { id: 'u2', display_name: 'Neung', role: 'viewer', gets_weekly_summary: true },
+        { id: 'u3', display_name: 'Am', role: 'stakeholder', gets_weekly_summary: false },
+        { id: 'u4', display_name: 'Client', role: 'client', gets_weekly_summary: false },
+      ],
       error: null,
     }));
-    const r = await loadWeeklyRecipients(db, new Set());
+    const r = await loadWeeklyRecipients(db);
     expect(r?.ready).toBe(true);
+    expect(r?.ceo.map((p) => p.name)).toEqual(['Ceo']);
     expect(r?.added.map((p) => p.name)).toEqual(['Neung']);
+    expect(r?.others.map((p) => p.name)).toEqual(['Am']);
   });
 
   it('before migrate-production adds the flag (42703), the CEO rule with Add waiting', async () => {
@@ -79,7 +90,7 @@ describe('loadWeeklyRecipients (D-080)', () => {
         ? { data: null, error: { code: '42703', message: 'no column' } }
         : { data: [PERSON], error: null },
     );
-    const r = await loadWeeklyRecipients(db, new Set());
+    const r = await loadWeeklyRecipients(db);
     expect(r).toMatchObject({ ready: false, ceo: [{ name: 'Ceo' }] });
     expect(selects).toEqual(['id, display_name, role, gets_weekly_summary', 'id, display_name, role']);
     expect(log).toHaveBeenCalledWith(expect.stringContaining('weekly_recipients_flag_missing'));
@@ -88,7 +99,12 @@ describe('loadWeeklyRecipients (D-080)', () => {
   it('another failure leaves the section saying so', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { db, selects } = fakePeople(() => ({ data: null, error: { code: '57014', message: 'timeout' } }));
-    expect(await loadWeeklyRecipients(db, new Set())).toBeNull();
+    expect(await loadWeeklyRecipients(db)).toBeNull();
     expect(selects).toHaveLength(1);
+    const ams = fakePeople(() => ({ data: [PERSON], error: null }), {
+      data: null,
+      error: { code: '57014', message: 'x' },
+    });
+    expect(await loadWeeklyRecipients(ams.db)).toBeNull();
   });
 });

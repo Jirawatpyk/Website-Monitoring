@@ -5,7 +5,12 @@ export interface WeeklyPerson {
   id: string;
   name: string;
   role: string;
+  /** An added person who is also the CEO by rule (removing them here leaves the rule). */
+  alsoCeo?: boolean;
 }
+
+/** The roles that may get the summary: it covers every client (the SQL refuses anyone else). */
+const STAFF = new Set(['admin', 'responder', 'stakeholder', 'viewer']);
 
 /**
  * Who gets the weekly summary email (D-080): the CEO rule (active Stakeholders who manage no client,
@@ -29,7 +34,10 @@ export interface WeeklyProfileRow {
 
 const byName = (a: WeeklyPerson, b: WeeklyPerson) => a.name.localeCompare(b.name);
 
-/** Splits the active people into the CEO rule, the added ones and the rest (each by name). */
+/**
+ * Splits the active people into the CEO rule, the added ones and the rest (each by name). An added
+ * person is always listed as added — so they can be removed — even when the CEO rule covers them too.
+ */
 export function weeklyRecipientsOf(
   people: WeeklyProfileRow[],
   amIds: ReadonlySet<string>,
@@ -37,9 +45,11 @@ export function weeklyRecipientsOf(
 ): WeeklyRecipients {
   const out: WeeklyRecipients = { ceo: [], added: [], others: [], ready };
   for (const p of people) {
+    if (!STAFF.has(p.role)) continue;
+    const ceo = p.role === 'stakeholder' && !amIds.has(p.id);
     const person = { id: p.id, name: p.display_name, role: ROLE_LABELS[p.role as Role] ?? p.role };
-    if (p.role === 'stakeholder' && !amIds.has(p.id)) out.ceo.push(person);
-    else if (p.gets_weekly_summary) out.added.push(person);
+    if (p.gets_weekly_summary) out.added.push(ceo ? { ...person, alsoCeo: true } : person);
+    else if (ceo) out.ceo.push(person);
     else out.others.push(person);
   }
   out.ceo.sort(byName);

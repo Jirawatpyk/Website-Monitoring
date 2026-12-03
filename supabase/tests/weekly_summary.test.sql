@@ -3,7 +3,7 @@
 -- the column directly.
 begin;
 \ir _helpers.psql
-select plan(13);
+select plan(19);
 
 -- ── Fixtures (as postgres) ───────────────────────────────────────────────
 update public.profiles set is_active = false where true;
@@ -13,7 +13,8 @@ insert into ids values
   ('tao', tests.create_user('tao@pgtap.test', 'admin')),
   ('arm', tests.create_user('arm@pgtap.test', 'responder')),
   ('mint', tests.create_user('mint@pgtap.test', 'viewer')),
-  ('gone', tests.create_user('gone@pgtap.test', 'viewer'));
+  ('gone', tests.create_user('gone@pgtap.test', 'viewer')),
+  ('cli', tests.create_user('cli@pgtap.test', 'client'));
 create function pg_temp.uid(p text) returns uuid language sql as $$ select id from ids where name = p $$;
 grant execute on function pg_temp.uid(text) to anon, authenticated, service_role;
 update public.profiles set is_active = false where id = pg_temp.uid('gone');
@@ -33,6 +34,10 @@ select throws_ok(format($$select public.set_weekly_summary(%L, true, %L)$$, pg_t
 select throws_ok(format($$select public.set_weekly_summary(%L, true, 'Group')$$, pg_temp.uid('gone')),
   'P0002', 'That person doesn''t have access any more', 'an inactive person can''t be added');
 
+select throws_ok(format($$select public.set_weekly_summary(%L, null, 'Group')$$, pg_temp.uid('mint')),
+  '22023', 'Say whether to add or remove', 'the direction is required');
+select throws_ok(format($$select public.set_weekly_summary(%L, true, 'Group')$$, pg_temp.uid('cli')),
+  '22023', 'Only staff can get the weekly summary', 'a client login can''t get it (it covers every client)');
 select lives_ok(format($$select public.set_weekly_summary(%L, true, 'Group company')$$, pg_temp.uid('mint')),
   'an Admin adds a Viewer');
 select lives_ok(format($$select public.set_weekly_summary(%L, true, 'Group company')$$, pg_temp.uid('mint')),
@@ -46,6 +51,12 @@ select results_eq(
   $$values ('false', 'true', 'Group company')$$,
   'one audit row with the note (the no-op wrote none)');
 
+-- ── Independent of role (D-080) ─────────────────────────────────────────
+select tests.authenticate_as(pg_temp.uid('tao'));
+select lives_ok(format($$select public.change_user_role(%L, 'responder')$$, pg_temp.uid('mint')), 'Mint becomes a Responder');
+reset role;
+select is((select gets_weekly_summary from public.profiles where id = pg_temp.uid('mint')), true, 'a role change keeps it');
+
 -- ── Remove ───────────────────────────────────────────────────────────────
 select tests.authenticate_as(pg_temp.uid('tao'));
 select lives_ok(format($$select public.set_weekly_summary(%L, false, 'Left the group')$$, pg_temp.uid('mint')),
@@ -56,14 +67,19 @@ select is((select gets_weekly_summary from public.profiles where id = pg_temp.ui
 -- ── A deactivation takes the flag ────────────────────────────────────────
 select tests.authenticate_as(pg_temp.uid('tao'));
 select lives_ok(format($$select public.set_weekly_summary(%L, true, 'Again')$$, pg_temp.uid('mint')), 'added again');
-select public.deactivate_user(pg_temp.uid('mint'));
+select lives_ok(format($$select public.deactivate_user(%L)$$, pg_temp.uid('mint')), 'Mint is deactivated');
 reset role;
 select results_eq(
-  $$select p.gets_weekly_summary, (select a.after ->> 'reason' from public.audit_log a
-      where a.action = 'user.weekly_summary' and a.entity_id = p.id and a.after ? 'reason')
-    from public.profiles p where p.id = pg_temp.uid('mint')$$,
-  $$values (false, 'deactivated')$$,
+  $$select p.gets_weekly_summary, a.before ->> 'weekly_summary', a.after ->> 'reason', a.actor_id
+    from public.profiles p join public.audit_log a on a.entity_id = p.id
+      and a.action = 'user.weekly_summary' and a.after ? 'reason'
+    where p.id = pg_temp.uid('mint')$$,
+  $$values (false, 'true', 'deactivated', pg_temp.uid('tao'))$$,
   'the deactivation cleared it, saying why');
+
+-- ── Escalation never reads it: a person added here is never paged (D-080) ─
+select ok(pg_get_functiondef('public.escalation_people(uuid, jsonb)'::regprocedure) !~ 'gets_weekly_summary',
+  'escalation_people doesn''t read the weekly flag');
 
 select * from finish();
 rollback;

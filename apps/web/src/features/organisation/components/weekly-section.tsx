@@ -101,7 +101,7 @@ export function WeeklySection({ weekly }: { weekly: WeeklyRecipients | null }) {
               <Row
                 key={p.id}
                 person={p}
-                why="Added by an Admin"
+                why={p.alsoCeo ? 'Added by an Admin · also the CEO by rule' : 'Added by an Admin'}
                 onRemove={() => show({ kind: 'remove', person: p })}
               />
             ))}
