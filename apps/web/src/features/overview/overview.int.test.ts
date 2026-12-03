@@ -170,8 +170,13 @@ describe('loadOverview (S06b, spec §21)', () => {
 
   it('a TLS chain warning’s Since: the trigger keeps each location’s start, the page reads it (§21.4)', async () => {
     const chain = 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY';
-    // SIN's streak began 3 days ago (in this month's partition: the local stack keeps no older one).
-    const sinStart = minAgo(3 * 1440);
+    // SIN's streak began up to 3 days ago, but inside this month's partition: a fresh stack has
+    // none older, so in the first days of a month (UTC) it starts a minute into the month — and
+    // never later than 3 minutes ago, so it still comes before the BKK check.
+    const monthStart = Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth(), 1) + 60_000;
+    const sinStart = new Date(
+      Math.min(Math.max(NOW.getTime() - 3 * 1440 * 60_000, monthStart), NOW.getTime() - 3 * 60_000),
+    ).toISOString();
     await must(
       db
         .from('check_results')
@@ -216,7 +221,7 @@ describe('loadOverview (S06b, spec §21)', () => {
         ])
         .select('id'),
     );
-    // The trigger kept each location's start (D-029): BKK at its first chain check, SIN at 3 days ago.
+    // The trigger kept each location's start (D-029): BKK at its first chain check, SIN at its first.
     const kept = await must(
       db.from('check_chain_streaks').select('location, since').eq('monitor_id', monitorId).order('location'),
     );
