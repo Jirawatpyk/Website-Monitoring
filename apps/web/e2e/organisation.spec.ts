@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ensurePerson, ensureUser, localSupabaseEnabled, signIn } from './support/local-supabase';
+import {
+  clearWeekly,
+  ensurePerson,
+  ensureUser,
+  localSupabaseEnabled,
+  signIn,
+} from './support/local-supabase';
 
 // S17 PR 1 (D-069): Settings › Organisation. Local Supabase only. The spec changes the one
 // response-hours setting and puts it back, so other specs see the seeded hours.
@@ -164,6 +170,7 @@ test.describe('organisation (local Supabase)', () => {
     test.skip(info.project.name === 'mobile', 'view only on phones');
     await ensureUser('tao@example.test');
     const viewer = await ensurePerson('e2e-weekly@example.test', 'viewer');
+    await clearWeekly(viewer.id);
     await signIn(context, baseURL!, 'tao@example.test');
     await page.goto('/settings/organisation#weekly');
     const list = page.getByRole('list', { name: 'Weekly summary email recipients' });
