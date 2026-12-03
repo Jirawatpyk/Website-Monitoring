@@ -21,6 +21,7 @@ import { SECTION_HEADING, SettingsHeader, ViewOnlyLine } from '@/features/settin
 import { saveResponseHours } from '../actions';
 import { ForbiddenSection } from './forbidden-section';
 import { HolidaysSection } from './holidays-section';
+import { WeeklySection } from './weekly-section';
 import {
   BUDGET,
   changedFields,
@@ -167,6 +168,7 @@ export function OrganisationPageView({ data }: { data: OrganisationData }) {
 
       <HolidaysSection holidays={data.holidays} hours={data.hoursNow} now={new Date(data.now)} />
       <ForbiddenSection phrases={data.phrases} liveSites={data.sites.length} />
+      <WeeklySection weekly={data.weekly} />
 
       <div id="data-kept" className="grid scroll-mt-18 lg:scroll-mt-4 gap-4 md:grid-cols-2">
         <DataKept bytes={data.storageBytes} />
@@ -458,6 +460,7 @@ const ON_THIS_PAGE = [
   { href: '#clients', label: 'Clients' },
   { href: '#holidays', label: 'Company holidays' },
   { href: '#forbidden', label: 'Shared forbidden words' },
+  { href: '#weekly', label: 'Weekly summary email' },
   { href: '#data-kept', label: 'Data kept' },
   { href: '#monthly-cost', label: 'Monthly cost' },
 ] as const;

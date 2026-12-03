@@ -147,6 +147,15 @@ export async function setActive(userId: string, isActive: boolean): Promise<void
   });
 }
 
+/** Take a person off the weekly summary email (D-080): a run that stopped half way left them on it. */
+export async function clearWeekly(userId: string): Promise<void> {
+  await admin(`/rest/v1/profiles?id=eq.${userId}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ gets_weekly_summary: false }),
+  });
+}
+
 /** Put a seeded person's role back (S16 users.spec: a run that stopped half way). */
 export async function setRole(email: string, role: string): Promise<void> {
   await admin(`/rest/v1/profiles?email=eq.${encodeURIComponent(email)}`, {

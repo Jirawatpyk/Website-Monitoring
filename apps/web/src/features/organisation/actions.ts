@@ -10,6 +10,7 @@ import type {
   RemovePhraseInput,
   RenameHolidayInput,
   SaveHoursInput,
+  SetWeeklyInput,
 } from './schemas';
 
 /** Saves the response hours as the signed-in Admin (the SQL checks the role again, D-069). */
@@ -69,6 +70,15 @@ export async function addPhrase(input: AddPhraseInput): Promise<m.SaveHoursResul
   if (result.ok) revalidatePath('/settings/organisation');
   return result;
 }
+/** Adds or removes one person from the weekly summary email with a note (D-080; audited in SQL). */
+export async function setWeeklySummary(input: SetWeeklyInput): Promise<m.SaveHoursResult> {
+  if (!(await isAdmin()))
+    return { ok: false, message: 'Only an Admin can change who gets the weekly summary.' };
+  const result = await m.setWeekly(input, { db: await createClient() });
+  if (result.ok) revalidatePath('/settings/organisation');
+  return result;
+}
+
 export async function removePhrase(input: RemovePhraseInput): Promise<m.SaveHoursResult> {
   if (!(await isAdmin())) return { ok: false, message: NOT_ADMIN_WORDS };
   const result = await m.removePhrase(input, { db: await createClient() });

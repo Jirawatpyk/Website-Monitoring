@@ -892,7 +892,10 @@ function drafts(f: GuideFacts): Draft[] {
             'Admins, Responders and Stakeholders open or download a client’s PDF; Viewers see the figures only. Sending from DxT Monitor comes later — for now email the PDF to the client yourself.',
           ),
           B('Daily digest at 09:00', 'posts to the DxT Website Reports Space, not the Alerts Space.'),
-          B('Weekly summary on Monday', 'posts there too, and the CEO gets it by email.'),
+          B(
+            'Weekly summary on Monday',
+            'posts there too, and the CEO gets it by email, with anyone an Admin adds on Settings › Organisation.',
+          ),
           B(
             'Uptime = 1 − DOWN minutes ÷ minutes in the window,',
             'with maintenance removed from both. PROBLEM counts as up; muted time is counted.',

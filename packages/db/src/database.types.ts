@@ -875,14 +875,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "created_at": string,"display_name": string,"email": string,"google_chat_user_id": string | null,"id": string,"is_active": boolean,"is_management": boolean,"notify_email": boolean,"phone": string | null,"role": Database["public"]['Enums']["app_role"],"timezone": string,"updated_at": string
+                    "created_at": string,"display_name": string,"email": string,"gets_weekly_summary": boolean,"google_chat_user_id": string | null,"id": string,"is_active": boolean,"is_management": boolean,"notify_email": boolean,"phone": string | null,"role": Database["public"]['Enums']["app_role"],"timezone": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"display_name": string,"email": string,"google_chat_user_id"?: string | null,"id": string,"is_active"?: boolean,"is_management"?: boolean,"notify_email"?: boolean,"phone"?: string | null,"role": Database["public"]['Enums']["app_role"],"timezone"?: string,"updated_at"?: string
+                    "created_at"?: string,"display_name": string,"email": string,"gets_weekly_summary"?: boolean,"google_chat_user_id"?: string | null,"id": string,"is_active"?: boolean,"is_management"?: boolean,"notify_email"?: boolean,"phone"?: string | null,"role": Database["public"]['Enums']["app_role"],"timezone"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"display_name"?: string,"email"?: string,"google_chat_user_id"?: string | null,"id"?: string,"is_active"?: boolean,"is_management"?: boolean,"notify_email"?: boolean,"phone"?: string | null,"role"?: Database["public"]['Enums']["app_role"],"timezone"?: string,"updated_at"?: string
+                    "created_at"?: string,"display_name"?: string,"email"?: string,"gets_weekly_summary"?: boolean,"google_chat_user_id"?: string | null,"id"?: string,"is_active"?: boolean,"is_management"?: boolean,"notify_email"?: boolean,"phone"?: string | null,"role"?: Database["public"]['Enums']["app_role"],"timezone"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -1529,6 +1529,9 @@ isOneToOne: false
                            },
 "set_site_monitoring":
 { Args: { "p_on": boolean,"p_site_id": string }; Returns: undefined
+                           },
+"set_weekly_summary":
+{ Args: { "p_note": string,"p_on": boolean,"p_user_id": string }; Returns: undefined
                            },
 "sign_out_my_device":
 { Args: { "p_session_id": string }; Returns: undefined

@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ensureUser, localSupabaseEnabled, signIn } from './support/local-supabase';
+import {
+  clearWeekly,
+  ensurePerson,
+  ensureUser,
+  localSupabaseEnabled,
+  signIn,
+} from './support/local-supabase';
 
 // S17 PR 1 (D-069): Settings › Organisation. Local Supabase only. The spec changes the one
 // response-hours setting and puts it back, so other specs see the seeded hours.
@@ -154,6 +160,38 @@ test.describe('organisation (local Supabase)', () => {
     await expect(
       page.getByText(/^Removed “e2e slot vip room” from Gambling · English · logged/),
     ).toBeFocused();
+  });
+
+  test('an Admin adds and removes a person on the weekly summary email with a note (D-080)', async ({
+    page,
+    context,
+    baseURL,
+  }, info) => {
+    test.skip(info.project.name === 'mobile', 'view only on phones');
+    await ensureUser('tao@example.test');
+    const viewer = await ensurePerson('e2e-weekly@example.test', 'viewer');
+    await clearWeekly(viewer.id);
+    await signIn(context, baseURL!, 'tao@example.test');
+    await page.goto('/settings/organisation#weekly');
+    const list = page.getByRole('list', { name: 'Weekly summary email recipients' });
+    await expect(list).toBeVisible();
+
+    await page.getByRole('button', { name: 'Add person' }).click();
+    const add = page.getByRole('dialog', { name: 'Add to the weekly summary email' });
+    await add.locator('select.aura-select__native').selectOption({ label: `${viewer.name} · Viewer` });
+    await add.getByRole('textbox', { name: /Change note/ }).fill('e2e: weekly');
+    await add.getByRole('button', { name: 'Add person' }).click();
+    await expect(page.getByText(`Added ${viewer.name} · logged`, { exact: false })).toBeFocused();
+    const row = list.getByRole('listitem').filter({ hasText: viewer.name });
+    await expect(row.getByText('Added by an Admin')).toBeVisible();
+    await page.locator('#weekly').screenshot({ path: info.outputPath('weekly-section.png') });
+
+    await page.getByRole('button', { name: `Remove ${viewer.name} from the weekly summary email` }).click();
+    const remove = page.getByRole('dialog', { name: `Remove ${viewer.name}?` });
+    await remove.getByRole('textbox', { name: /Change note/ }).fill('E2E clean-up');
+    await remove.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(page.getByText(`Removed ${viewer.name} · logged`, { exact: false })).toBeFocused();
+    await expect(row).toHaveCount(0);
   });
 
   test('on a phone it is view only', async ({ page, context, baseURL }, info) => {
