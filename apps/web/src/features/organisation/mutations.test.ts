@@ -7,8 +7,46 @@ import {
   removePhrase,
   renameHoliday,
   saveHours,
+  setWeekly,
   type OrganisationDeps,
 } from './mutations';
+
+const UID = '00000000-0000-4000-8000-0000000000a1';
+
+describe('setWeekly (D-080)', () => {
+  it('sends the person, the direction and the note', async () => {
+    const { deps, rpc } = db();
+    expect(await setWeekly({ userId: UID, on: true, note: ' Group company ' }, deps)).toEqual({ ok: true });
+    expect(rpc).toHaveBeenCalledWith('set_weekly_summary', {
+      p_user_id: UID,
+      p_on: true,
+      p_note: 'Group company',
+    });
+  });
+
+  it('refuses an empty note before the database', async () => {
+    const { deps, rpc } = db();
+    expect(await setWeekly({ userId: UID, on: false, note: '  ' }, deps)).toEqual({
+      ok: false,
+      message: 'Add a short note — it goes in the audit log with the change.',
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ code: '42501', message: 'x' }, 'Only an Admin can change who gets the weekly summary.'],
+    [{ code: 'P0002', message: 'x' }, 'That person doesn’t have access any more.'],
+    [
+      { code: '22023', hint: 'note_too_long', message: 'Keep the note under 500 characters' },
+      'Keep the note under 500 characters.',
+    ],
+    [{ code: 'PGRST202', message: 'x' }, 'The list can’t be changed for a minute — try again shortly.'],
+    [{ code: '08006', message: 'x' }, 'Couldn’t save. Check your connection and try again.'],
+  ])('words a refusal %#', async (error, message) => {
+    const { deps } = db(error);
+    expect(await setWeekly({ userId: UID, on: true, note: 'n' }, deps)).toEqual({ ok: false, message });
+  });
+});
 
 function db(error: { code?: string; hint?: string; message: string; details?: string } | null = null) {
   const rpc = vi.fn().mockResolvedValue({ data: null, error });

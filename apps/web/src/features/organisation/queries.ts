@@ -11,6 +11,7 @@ import type { ServerClient } from '@/lib/supabase/server';
 import { bangkokToday, type Holiday, type Hours as HolidayHours } from './holidays';
 import { daySetOf, TIME_OPTIONS, type Hours, type OrgClient, type OrgSite } from './model';
 import type { Phrase } from './phrases';
+import { weeklyRecipientsOf, type WeeklyRecipients } from './weekly';
 
 export interface OrganisationData {
   hours: Hours;
@@ -32,6 +33,8 @@ export interface OrganisationData {
   now: string;
   /** The shared forbidden list (S17 PR 3c, Admins read it); null when it couldn't be read. */
   phrases: Phrase[] | null;
+  /** Who gets the weekly summary email (D-080); null when it couldn't be read. */
+  weekly: WeeklyRecipients | null;
 }
 
 const GROUPS = new Set<string>(FORBIDDEN_GROUP_IDS);
@@ -68,6 +71,29 @@ export async function loadHolidays(db: Pick<ServerClient, 'from'>, now: Date): P
   return bare.data.map((h) => ({ ...h, kind: 'public' }));
 }
 
+/**
+ * Who gets the weekly summary (D-080), from the active people. Until `migrate-production` adds the
+ * flag (the deploy runs first) the CEO rule alone, with Add waiting. A failed read leaves the section
+ * saying so, not the page.
+ */
+export async function loadWeeklyRecipients(
+  db: Pick<ServerClient, 'from'>,
+  amIds: ReadonlySet<string>,
+): Promise<WeeklyRecipients | null> {
+  const full = await db
+    .from('profiles')
+    .select('id, display_name, role, gets_weekly_summary')
+    .eq('is_active', true);
+  if (!full.error) return weeklyRecipientsOf(full.data, amIds, true);
+  if (full.error.code === '42703') {
+    console.error(JSON.stringify({ event: 'weekly_recipients_flag_missing' }));
+    const bare = await db.from('profiles').select('id, display_name, role').eq('is_active', true);
+    if (!bare.error) return weeklyRecipientsOf(bare.data, amIds, false);
+  }
+  console.error(JSON.stringify({ event: 'weekly_recipients_unreadable' }));
+  return null;
+}
+
 const hhmm = (t: string) => minutesToClock(timeToMinutes(t));
 
 /** The Organisation page for an Admin (RLS as the user: staff read; the storage RPC is Admin-only). */
@@ -77,7 +103,9 @@ export async function loadOrganisation(db: ServerClient, now = new Date()): Prom
     db.from('sites').select('name, tier, client_id').eq('is_active', true).order('name'),
     db
       .from('clients')
-      .select('id, name, is_internal, language, am:profiles!clients_am_user_id_fkey(display_name)')
+      .select(
+        'id, name, is_internal, language, am_user_id, am:profiles!clients_am_user_id_fkey(display_name)',
+      )
       .order('name'),
     db.rpc('organisation_storage'),
     loadHolidays(db, now),
@@ -90,6 +118,10 @@ export async function loadOrganisation(db: ServerClient, now = new Date()): Prom
     console.error(JSON.stringify({ event: 'organisation_storage_unreadable', error: storage.error.message }));
   }
 
+  const weekly = await loadWeeklyRecipients(
+    db,
+    new Set(clients.data.flatMap((c) => (c.am_user_id ? [c.am_user_id] : []))),
+  );
   const live = sites.data;
   const daySet = daySetOf(settings.data.response_days);
   const from = hhmm(settings.data.response_start);
@@ -120,6 +152,7 @@ export async function loadOrganisation(db: ServerClient, now = new Date()): Prom
     storageBytes: storage.error ? null : Number(storage.data),
     holidays,
     phrases,
+    weekly,
     now: now.toISOString(),
     hoursNow: {
       startMin: timeToMinutes(settings.data.response_start),

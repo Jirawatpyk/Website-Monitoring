@@ -569,3 +569,19 @@ export async function loadCeoIds(db: DbClient): Promise<string[]> {
     .map((p) => p.id)
     .filter((id) => !ams.has(id));
 }
+
+/**
+ * Who gets the weekly summary email (D-080): the CEO plus the active people an Admin added on Settings ›
+ * Organisation. Until `migrate-production` adds the flag (the deploy runs first), the CEO alone.
+ */
+export async function loadWeeklyRecipientIds(db: DbClient): Promise<string[]> {
+  const [ceos, added] = await Promise.all([
+    loadCeoIds(db),
+    db.from('profiles').select('id').eq('gets_weekly_summary', true).eq('is_active', true),
+  ]);
+  if (added.error?.code === '42703') {
+    console.error(JSON.stringify({ event: 'weekly_recipients_flag_missing' }));
+    return ceos;
+  }
+  return [...new Set([...ceos, ...must(added, 'profiles').map((p) => p.id)])];
+}

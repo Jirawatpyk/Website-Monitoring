@@ -99,7 +99,10 @@ const windowRow = {
 const has = (c: FakeCall, method: string, col: string) =>
   c.filters.some(([m, k]) => m === method && k === col);
 
-function db(over: Record<string, unknown> = {}) {
+function db(
+  over: Record<string, unknown> = {},
+  added: { data?: unknown; error?: { message: string; code?: string } } = { data: [] },
+) {
   return fakeDb({
     'sites.select': { data: sites },
     'incidents.select': (c) =>
@@ -136,7 +139,9 @@ function db(over: Record<string, unknown> = {}) {
     'profiles.select': (c) =>
       has(c, 'eq', 'role') && c.filters.some(([, , v]) => v === 'stakeholder')
         ? { data: [{ id: 'u-ceo' }, { id: 'u-bua' }] }
-        : { data: [{ id: 'u-tao', display_name: 'Tao', google_chat_user_id: '111' }] },
+        : has(c, 'eq', 'gets_weekly_summary')
+          ? added
+          : { data: [{ id: 'u-tao', display_name: 'Tao', google_chat_user_id: '111' }] },
     'clients.select': { data: [{ am_user_id: 'u-bua' }] },
     'rpc.engine_sweep_gaps': {
       data: [
@@ -248,6 +253,21 @@ describe('runReports (S14, D-056)', () => {
     const r = await runReports(deps(d), new Date('2026-09-29T02:00:00Z'));
     expect(r).toMatchObject({ ok: true, daily: 'already_queued', weekly: 'not_monday' });
     expect(queued(d).map((q) => q.p_kind)).toEqual(['daily']);
+  });
+
+  it('emails the people added on Settings › Organisation too, once each (D-080)', async () => {
+    const d = db({}, { data: [{ id: 'u-neung' }, { id: 'u-ceo' }] });
+    await runReports(deps(d), NOW);
+    expect(queued(d)[1]).toMatchObject({ p_recipients: ['u-ceo', 'u-neung'] });
+    expect(queued(d)[1]!.p_email).not.toBeNull();
+  });
+
+  it('before migrate-production adds the flag, the CEO alone', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const d = db({}, { error: { code: '42703', message: 'no column' } });
+    await runReports(deps(d), NOW);
+    expect(queued(d)[1]).toMatchObject({ p_recipients: ['u-ceo'] });
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('weekly_recipients_flag_missing'));
   });
 
   it('without email the weekly summary queues no email', async () => {

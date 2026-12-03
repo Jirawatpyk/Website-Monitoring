@@ -14,6 +14,8 @@ import {
   removeHolidaySchema,
   renameHolidaySchema,
   saveHoursSchema,
+  setWeeklySchema,
+  type SetWeeklyInput,
   type AddHolidayInput,
   type RenameHolidayInput,
   type SaveHoursInput,
@@ -187,6 +189,32 @@ export async function removePhrase(
     p_note: parsed.data.note,
   });
   return error ? phraseRefusalWords(error) : { ok: true };
+}
+
+// ── Weekly summary recipients (D-080) ───────────────────────────────────────
+
+/**
+ * Adds or removes one person from the weekly summary email (Admin, a note, one audit row in SQL). The
+ * reports cron reads the list each Monday.
+ */
+export async function setWeekly(input: SetWeeklyInput, { db }: OrganisationDeps): Promise<SaveHoursResult> {
+  const parsed = setWeeklySchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Add a note.' };
+  const { error } = await db.rpc('set_weekly_summary', {
+    p_user_id: parsed.data.userId,
+    p_on: parsed.data.on,
+    p_note: parsed.data.note,
+  });
+  if (!error) return { ok: true };
+  if (error.code === '42501')
+    return { ok: false, message: 'Only an Admin can change who gets the weekly summary.' };
+  if (error.code === 'P0002') return { ok: false, message: 'That person doesn’t have access any more.' };
+  if (error.hint === 'note_required' || error.hint === 'note_too_long')
+    return { ok: false, message: `${error.message}.` };
+  // The deploy runs before `migrate-production`: for those minutes the function doesn't exist yet.
+  if (error.code === 'PGRST202')
+    return { ok: false, message: 'The list can’t be changed for a minute — try again shortly.' };
+  return { ok: false, message: 'Couldn’t save. Check your connection and try again.' };
 }
 
 export async function removeHoliday(id: string, { db }: OrganisationDeps): Promise<SaveHoursResult> {

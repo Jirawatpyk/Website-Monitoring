@@ -57,3 +57,7 @@ export const addPhraseSchema = z.object({
 export type AddPhraseInput = z.input<typeof addPhraseSchema>;
 export const removePhraseSchema = z.object({ id: z.uuid(), note: changeNote });
 export type RemovePhraseInput = z.input<typeof removePhraseSchema>;
+
+// ── Weekly summary recipients (D-080) ───────────────────────────────────────
+export const setWeeklySchema = z.object({ userId: z.uuid(), on: z.boolean(), note: changeNote });
+export type SetWeeklyInput = z.input<typeof setWeeklySchema>;
