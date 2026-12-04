@@ -1,7 +1,7 @@
 import 'server-only';
 import { bangkokDayStart, timeToMinutes, type EscalationStep } from '@dxt/shared';
 import type { ServerClient } from '@/lib/supabase/server';
-import { latencyMs, type ChannelFacts, type Ladders, type LogNotification } from './model';
+import { alsoToOf, latencyMs, type ChannelFacts, type Ladders, type LogNotification } from './model';
 
 export interface ChannelsData {
   facts: ChannelFacts;
@@ -86,7 +86,7 @@ export async function loadChannels(
       .from('notifications')
       .select(
         `id, channel, template, status, attempts, created_at, hold_until, sent_at,
-         incident:incidents(number), report:reports(kind), event:oncall_events(kind, tester:profiles!oncall_events_user_id_fkey(display_name)),
+         incident:incidents(number), report:reports(kind, addressing:email->addressing), event:oncall_events(kind, tester:profiles!oncall_events_user_id_fkey(display_name)),
          person:profiles(display_name)`,
       )
       .gte('created_at', dayStart)
@@ -168,6 +168,7 @@ export async function loadChannels(
       oncallKind: n.event?.kind ?? null,
       chatTo: n.event?.tester?.display_name ?? null,
       to: n.person?.display_name ?? null,
+      alsoTo: alsoToOf(n.report?.addressing),
     })),
     canTestChat: !!me.data?.google_chat_user_id?.trim(),
     lastTest: {

@@ -200,6 +200,18 @@ describe('report messages', () => {
       );
     });
 
+    it('drops someone who became a client login since 09:00', async () => {
+      const { send } = await run(
+        [person('u-vee'), { ...person('u-nut'), role: 'client' }, person('u-ceo')],
+        ['u-vee', 'u-nut'],
+        ['u-ceo'],
+      );
+      expect(send).toHaveBeenCalledWith(
+        weeklyMail,
+        expect.objectContaining({ to: ['vee@example.test'], cc: ['ceo@example.test'] }),
+      );
+    });
+
     it('with nobody active left in To, the Cc moves up', async () => {
       const { send } = await run([person('u-vee', false), person('u-ceo')], ['u-vee'], ['u-ceo']);
       expect(send).toHaveBeenCalledWith(

@@ -85,6 +85,17 @@ describe('sendEmail (Resend)', () => {
     expect(result).toMatchObject({ ok: false, error: 'HTTP 422: validation_error: Invalid `to`: <address>' });
   });
 
+  it('hides every address of a list echoed back, comma- or semicolon-joined', async () => {
+    const fetchImpl = vi.fn(async () =>
+      Response.json(
+        { name: 'validation_error', message: 'Invalid: a@x.test,b@y.test;c@z.test' },
+        { status: 422 },
+      ),
+    );
+    const result = await sendEmail(message, { ...opts, fetchImpl });
+    expect(JSON.stringify(result)).not.toMatch(/x\.test|y\.test|z\.test/);
+  });
+
   it('reports a timeout and a network error as retryable', async () => {
     const timeout = vi.fn(async () => {
       throw new DOMException('t', 'TimeoutError');

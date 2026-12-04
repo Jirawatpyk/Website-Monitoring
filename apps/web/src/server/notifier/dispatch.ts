@@ -518,7 +518,7 @@ async function loadReports(db: DbClient, rows: readonly Notification[]): Promise
 
 /**
  * A daily digest or weekly summary (S14, D-056): the card in the DxT Website Reports Space, its own
- * thread per report; the weekly summary's email to each CEO.
+ * thread per report; the weekly summary's one email, To the added people and Cc the CEO (D-081).
  */
 async function deliverReport(deps: DispatchDeps, n: Notification, facts: Facts): Promise<Outcome> {
   if (!facts.reports) return { ok: false, error: 'Reports unreadable', retryable: true };
@@ -569,9 +569,12 @@ async function addressesOf(
   addressing: { to: string[]; cc: string[] },
 ): Promise<{ to: string[]; cc: string[] } | { error: string }> {
   const ids = [...new Set([...addressing.to, ...addressing.cc])];
-  const { data, error } = await db.from('profiles').select('id, email, is_active').in('id', ids);
+  const { data, error } = await db.from('profiles').select('id, email, is_active, role').in('id', ids);
   if (error) return { error: 'Recipients unreadable' };
-  const email = new Map((data ?? []).filter((p) => p.is_active).map((p) => [p.id, p.email]));
+  // Staff only, as at 09:00: the summary covers every client (security review D-081, L-1).
+  const email = new Map(
+    (data ?? []).filter((p) => p.is_active && p.role !== 'client').map((p) => [p.id, p.email]),
+  );
   const pick = (list: string[]) => list.flatMap((id) => (email.has(id) ? [email.get(id)!] : []));
   const to = pick(addressing.to);
   const cc = pick(addressing.cc).filter((a) => !to.includes(a));

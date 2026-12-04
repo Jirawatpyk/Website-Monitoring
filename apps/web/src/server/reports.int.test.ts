@@ -91,7 +91,8 @@ describe('reports cron (S14)', () => {
     );
     expect(ping).toHaveBeenCalledWith('https://hc.example.test/reports', 'ok');
 
-    // Every CEO (active stakeholder who manages no client) got the weekly email.
+    // One weekly email (D-081): To the people added on Settings › Organisation, Cc every CEO (active
+    // stakeholder who manages no client); nobody added → To the CEOs.
     const ams = new Set(
       ((await db.from('clients').select('am_user_id')).data ?? []).map((c) => c.am_user_id),
     );
@@ -99,12 +100,17 @@ describe('reports cron (S14)', () => {
       (await db.from('profiles').select('id, email').eq('role', 'stakeholder').eq('is_active', true)).data ??
       []
     ).filter((p) => !ams.has(p.id));
-    const to = (send.mock.calls as unknown as [{ subject: string }, { to: string }][]).map(([m, o]) => [
-      m.subject,
-      o.to,
-    ]);
-    expect(to.map(([, t]) => t).sort()).toEqual(ceos.map((c) => c.email).sort());
-    for (const [subject] of to) expect(subject).toMatch(/^DxT Monitor · Weekly summary · /);
+    const added = (
+      (await db.from('profiles').select('email').eq('gets_weekly_summary', true).eq('is_active', true))
+        .data ?? []
+    ).map((p) => p.email);
+    const calls = send.mock.calls as unknown as [{ subject: string }, { to: string[]; cc?: string[] }][];
+    expect(calls).toHaveLength(1);
+    const [mail, opts] = calls[0]!;
+    expect(mail.subject).toMatch(/^DxT Monitor · Weekly summary · /);
+    const everyone = [...opts.to, ...(opts.cc ?? [])].sort();
+    expect(everyone).toEqual([...new Set([...added, ...ceos.map((c) => c.email)])].sort());
+    if (added.length) expect([...opts.to].sort()).toEqual([...added].sort());
 
     const second = await runReports(deps, new Date(monday.getTime() + 60_000));
     expect(second).toMatchObject({ ok: true, daily: 'already_queued', weekly: 'already_queued' });

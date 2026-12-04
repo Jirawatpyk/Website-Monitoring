@@ -24,7 +24,8 @@ export interface EmailSendOptions {
 
 const RESEND_URL = 'https://api.resend.com/emails';
 // Provider messages can echo an address; an error is stored in the delivery log, so strip them.
-const EMAIL_ADDRESS = /[^\s<>"'@]+@[^\s<>"'@]+/g;
+// `,` and `;` end an address too: a list echoed as "a@x,b@y" leaves no domain behind (D-081).
+const EMAIL_ADDRESS = /[^\s<>"'@,;]+@[^\s<>"'@,;]+/g;
 
 /**
  * Sends one email through the Resend API. Never throws; the API key and the address never appear
