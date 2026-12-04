@@ -43,7 +43,10 @@ beforeAll(async () => {
   await db.from('notifications').update({ status: 'cancelled' }).eq('status', 'queued');
 });
 
+const flagged: string[] = [];
+
 afterAll(async () => {
+  if (flagged.length) await db.from('profiles').update({ gets_weekly_summary: false }).in('id', flagged);
   const ids = await reportIds();
   const rows = (await db.from('notifications').select('id').in('report_id', ids)).data ?? [];
   await db
@@ -74,6 +77,19 @@ describe('reports cron (S14)', () => {
       send,
       ping,
     };
+
+    // D-081: one active Admin on the list, so To and Cc both have someone.
+    const admin = (
+      await db
+        .from('profiles')
+        .select('id, email')
+        .eq('role', 'admin')
+        .eq('is_active', true)
+        .limit(1)
+        .single()
+    ).data!;
+    await db.from('profiles').update({ gets_weekly_summary: true }).eq('id', admin.id);
+    flagged.push(admin.id);
 
     const first = await runReports(deps, monday);
     expect(first).toMatchObject({ ok: true, daily: 'queued', weekly: 'queued' });
@@ -110,7 +126,29 @@ describe('reports cron (S14)', () => {
     expect(mail.subject).toMatch(/^DxT Monitor · Weekly summary · /);
     const everyone = [...opts.to, ...(opts.cc ?? [])].sort();
     expect(everyone).toEqual([...new Set([...added, ...ceos.map((c) => c.email)])].sort());
-    if (added.length) expect([...opts.to].sort()).toEqual([...added].sort());
+    expect([...opts.to].sort()).toEqual([...added].sort());
+    expect(opts.to).toContain(admin.email);
+    expect([...(opts.cc ?? [])].sort()).toEqual(
+      ceos
+        .map((c) => c.email)
+        .filter((e) => !added.includes(e))
+        .sort(),
+    );
+
+    // One email row, anchored on the first on To; the delivery log's embed reads the stored addressing.
+    const ids = await reportIds();
+    const rows =
+      (
+        await db
+          .from('notifications')
+          .select('user_id, report:reports(kind, addressing:email->addressing)')
+          .in('report_id', ids)
+          .eq('channel', 'email')
+      ).data ?? [];
+    expect(rows).toHaveLength(1);
+    const stored = rows[0]!.report?.addressing as { to: string[]; cc: string[] };
+    expect(rows[0]!.user_id).toBe(stored.to[0]);
+    expect(stored.to).toContain(admin.id);
 
     const second = await runReports(deps, new Date(monday.getTime() + 60_000));
     expect(second).toMatchObject({ ok: true, daily: 'already_queued', weekly: 'already_queued' });
