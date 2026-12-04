@@ -21,7 +21,7 @@ import {
 } from './reports';
 
 /**
- * The weekly summary's email to the CEO (WeeklyEmail board, spec §36, D-063): its own layout — figures
+ * The weekly summary email, To the added people and Cc the CEO (D-081) (WeeklyEmail board, spec §36, D-063): its own layout — figures
  * first, status badges that carry their word, two lines per incident — with the same content and the
  * same section order as the Chat card on WeeklySummary. Email-safe: tables, inline light colours, the
  * dark set from a `prefers-color-scheme` block; phone layout from a `max-width` block. Plain-text part
@@ -36,7 +36,7 @@ const esc = escapeHtml;
 
 export const WEEKLY_EMAIL_FOOTER =
   'Times in Thailand time (UTC+7). This is an automated record — replies aren’t read.';
-const WHY = 'You got this because you get the weekly summary as the CEO.';
+const WHY = 'You got this because you’re on the weekly summary list in DxT Monitor.';
 
 type BadgeKind = 'down' | 'problem' | 'wasDown' | 'wasProblem' | 'maintenance' | 'muted';
 const BADGE_WORD: Record<BadgeKind, string> = {

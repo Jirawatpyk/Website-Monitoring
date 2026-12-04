@@ -21,8 +21,12 @@ describe('Weekly summary email (D-080)', () => {
     render(<WeeklySection weekly={LIST} />);
     expect(screen.getByText('2 people get it by email')).toBeInTheDocument();
     const list = screen.getByRole('list', { name: 'Weekly summary email recipients' });
-    expect(within(list).getByText('CEO · a Stakeholder who manages no client')).toBeInTheDocument();
-    expect(within(list).getByText('Added by an Admin')).toBeInTheDocument();
+    // One email (D-081): the added people on To, the CEO on Cc.
+    expect(within(list).getByText('Cc · CEO · a Stakeholder who manages no client')).toBeInTheDocument();
+    expect(within(list).getByText('To · Added by an Admin')).toBeInTheDocument();
+    expect(
+      screen.getByText('One email each Monday 09:00 — everyone on it sees who else got it.'),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Remove Ceo/ })).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Remove Neung from the weekly summary email' }),

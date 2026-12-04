@@ -33,6 +33,22 @@ describe('sendEmail (Resend)', () => {
     });
   });
 
+  it('sends one email to several people with a Cc (the weekly summary, D-081)', async () => {
+    const fetchImpl = vi.fn(async () => Response.json({ id: 'em_2' }));
+    const many = { ...opts, to: ['a@example.test', 'b@example.test'], cc: ['ceo@example.test'], fetchImpl };
+    expect(await sendEmail(message, many)).toEqual({ ok: true, id: 'em_2' });
+    const body = JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body.to).toEqual(['a@example.test', 'b@example.test']);
+    expect(body.cc).toEqual(['ceo@example.test']);
+  });
+
+  it('leaves Cc out when it is empty', async () => {
+    const fetchImpl = vi.fn(async () => Response.json({ id: 'em_3' }));
+    await sendEmail(message, { ...opts, cc: [], fetchImpl });
+    const body = JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body).not.toHaveProperty('cc');
+  });
+
   it('accepts a success without an id', async () => {
     const fetchImpl = vi.fn(async () => new Response('', { status: 200 }));
     expect(await sendEmail(message, { ...opts, fetchImpl })).toEqual({ ok: true, id: null });
@@ -67,6 +83,17 @@ describe('sendEmail (Resend)', () => {
     const result = await sendEmail(message, { ...opts, fetchImpl });
     expect(JSON.stringify(result)).not.toMatch(/arm@example|re_secret/);
     expect(result).toMatchObject({ ok: false, error: 'HTTP 422: validation_error: Invalid `to`: <address>' });
+  });
+
+  it('hides every address of a list echoed back, comma- or semicolon-joined', async () => {
+    const fetchImpl = vi.fn(async () =>
+      Response.json(
+        { name: 'validation_error', message: 'Invalid: a@x.test,b@y.test;c@z.test' },
+        { status: 422 },
+      ),
+    );
+    const result = await sendEmail(message, { ...opts, fetchImpl });
+    expect(JSON.stringify(result)).not.toMatch(/x\.test|y\.test|z\.test/);
   });
 
   it('reports a timeout and a network error as retryable', async () => {

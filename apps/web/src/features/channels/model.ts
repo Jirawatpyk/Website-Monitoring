@@ -169,6 +169,8 @@ export interface LogNotification {
   oncallKind: string | null;
   /** The email's recipient. */
   to: string | null;
+  /** How many more people the one weekly summary email was addressed to (D-081: one row, To + Cc). */
+  alsoTo?: number;
   /** A channel test's tester (its Chat card @mentions only them). */
   chatTo?: string | null;
 }
@@ -234,6 +236,17 @@ function statusOf(n: LogNotification, now: Date): Pick<LogRow, 'status' | 'tone'
   return { status: n.attempts > 0 ? 'Retrying' : 'Queued', tone: 'neutral', icon: 'clock' };
 }
 
+/**
+ * The weekly summary's other recipients (D-081): its one row is filed under the first on To; the rest
+ * of To and the Cc are counted from the stored addressing (user ids). Anything else: none.
+ */
+export function alsoToOf(addressing: unknown): number {
+  if (!addressing || typeof addressing !== 'object') return 0;
+  const { to, cc } = addressing as { to?: unknown; cc?: unknown };
+  const ids = [to, cc].flatMap((l) => (Array.isArray(l) ? l : []));
+  return Math.max(0, new Set(ids).size - 1);
+}
+
 /** What a row was and to whom: "DOWN · Alerts Space thread", "Bua · client update due", "Tao · test". */
 function toWords(n: LogNotification): string {
   if (n.oncallKind === 'channel_test')
@@ -242,7 +255,7 @@ function toWords(n: LogNotification): string {
       : `@${n.chatTo ?? 'them'} · “TEST — no action” thread`;
   if (n.reportKind)
     return n.channel === 'email'
-      ? `${n.to ?? '—'} · ${n.reportKind === 'daily' ? 'daily digest' : 'weekly summary'}`
+      ? `${n.to ?? '—'}${n.alsoTo ? ` + ${n.alsoTo}` : ''} · ${n.reportKind === 'daily' ? 'daily digest' : 'weekly summary'}`
       : 'DxT Website Reports Space';
   const what = TEMPLATE_WORDS[n.template] ?? n.template.replaceAll('_', ' ');
   return n.channel === 'email' ? `${n.to ?? '—'} · ${what}` : `${what} · incident thread`;

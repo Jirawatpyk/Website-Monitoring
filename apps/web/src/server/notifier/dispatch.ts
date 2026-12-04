@@ -518,7 +518,7 @@ async function loadReports(db: DbClient, rows: readonly Notification[]): Promise
 
 /**
  * A daily digest or weekly summary (S14, D-056): the card in the DxT Website Reports Space, its own
- * thread per report; the weekly summary's email to each CEO.
+ * thread per report; the weekly summary's one email, To the added people and Cc the CEO (D-081).
  */
 async function deliverReport(deps: DispatchDeps, n: Notification, facts: Facts): Promise<Outcome> {
   if (!facts.reports) return { ok: false, error: 'Reports unreadable', retryable: true };
@@ -536,13 +536,49 @@ async function deliverReport(deps: DispatchDeps, n: Notification, facts: Facts):
       ? { ok: true, providerId: result.messageName }
       : { ok: false, error: result.error, retryable: true };
   }
-  const to = n.user_id ? facts.recipients.get(n.user_id) : undefined;
-  if (!to) return { ok: false, error: 'Recipient not found or inactive', retryable: false };
   if (!r.email) return { ok: false, error: 'Report has no email', retryable: false };
   const { apiKey, from } = deps.email!;
   const send = deps.send ?? sendEmail;
-  const result = await send(r.email, { apiKey, from, to: to.email, idempotencyKey: `notification-${n.id}` });
+  const { addressing, ...message } = r.email;
+  if (addressing) {
+    // One email for everyone (D-081): TO the people an Admin added, CC the CEO, read at send time.
+    const sendTo = await addressesOf(deps.db, addressing);
+    if ('error' in sendTo) return { ok: false, error: sendTo.error, retryable: true };
+    if (!sendTo.to.length) return { ok: false, error: 'Recipient not found or inactive', retryable: false };
+    const result = await send(message, {
+      apiKey,
+      from,
+      to: sendTo.to,
+      cc: sendTo.cc,
+      idempotencyKey: `notification-${n.id}`,
+    });
+    return result.ok ? { ok: true, providerId: result.id } : result;
+  }
+  const to = n.user_id ? facts.recipients.get(n.user_id) : undefined;
+  if (!to) return { ok: false, error: 'Recipient not found or inactive', retryable: false };
+  const result = await send(message, { apiKey, from, to: to.email, idempotencyKey: `notification-${n.id}` });
   return result.ok ? { ok: true, providerId: result.id } : result;
+}
+
+/**
+ * The weekly summary's addresses (D-081): the active people among `to` and `cc`, in that order. With
+ * nobody active left in TO, the CC moves up, so the email still goes to someone.
+ */
+async function addressesOf(
+  db: DbClient,
+  addressing: { to: string[]; cc: string[] },
+): Promise<{ to: string[]; cc: string[] } | { error: string }> {
+  const ids = [...new Set([...addressing.to, ...addressing.cc])];
+  const { data, error } = await db.from('profiles').select('id, email, is_active, role').in('id', ids);
+  if (error) return { error: 'Recipients unreadable' };
+  // Staff only, as at 09:00: the summary covers every client (security review D-081, L-1).
+  const email = new Map(
+    (data ?? []).filter((p) => p.is_active && p.role !== 'client').map((p) => [p.id, p.email]),
+  );
+  const pick = (list: string[]) => list.flatMap((id) => (email.has(id) ? [email.get(id)!] : []));
+  const to = pick(addressing.to);
+  const cc = pick(addressing.cc).filter((a) => !to.includes(a));
+  return to.length ? { to, cc } : { to: cc, cc: [] };
 }
 
 /** An account email still unsent this long after it was queued (email was off, D-013) isn't sent late. */

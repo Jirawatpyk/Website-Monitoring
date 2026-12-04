@@ -37,19 +37,32 @@ const row = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const db = (chat: unknown[], emails: unknown[] = []) =>
+const person = (id: string, is_active = true) => ({
+  id,
+  email: `${id.slice(2)}@example.test`,
+  display_name: id,
+  google_chat_user_id: null,
+  is_active,
+});
+
+const db = (
+  chat: unknown[],
+  emails: unknown[] = [],
+  {
+    people = [person('u-ceo')],
+    weeklyEmail = weeklyMail as unknown,
+  }: { people?: unknown[]; weeklyEmail?: unknown } = {},
+) =>
   fakeDb({
     'rpc.claim_notifications': (c: FakeCall) => ({
       data: (c.values as { p_channel: string }).p_channel === 'email' ? emails : chat,
     }),
     'incidents.select': { data: [] },
-    'profiles.select': {
-      data: [{ id: 'u-ceo', email: 'ceo@example.test', display_name: 'CEO', google_chat_user_id: null }],
-    },
+    'profiles.select': { data: people },
     'reports.select': {
       data: [
         { id: 'r-daily', kind: 'daily', chat: chatCard, email: null },
-        { id: 'r-weekly', kind: 'weekly', chat: chatCard, email: weeklyMail },
+        { id: 'r-weekly', kind: 'weekly', chat: chatCard, email: weeklyEmail },
       ],
     },
     'notifications.select': { data: [] },
@@ -140,6 +153,104 @@ describe('report messages', () => {
       from: email.from,
       to: 'ceo@example.test',
       idempotencyKey: 'notification-n-mail',
+    });
+  });
+
+  describe('one weekly email, TO the added people and CC the CEO (D-081)', () => {
+    const mailRow = row({
+      id: 'n-mail',
+      report_id: 'r-weekly',
+      template: 'weekly_summary',
+      channel: 'email',
+      user_id: 'u-vee',
+    });
+    const addressed = (to: string[], cc: string[]) => ({ ...weeklyMail, addressing: { to, cc } });
+    const run = async (people: unknown[], to: string[], cc: string[]) => {
+      const send = vi.fn(async () => ({ ok: true as const, id: 'em_1' }));
+      const d = db([], [mailRow], { people, weeklyEmail: addressed(to, cc) });
+      await dispatchNotifications(deps(d, { send }));
+      return { send, d };
+    };
+
+    it('sends once, the stored email without its addressing, To and Cc from the active people', async () => {
+      const { send } = await run(
+        [person('u-vee'), person('u-nut'), person('u-ceo')],
+        ['u-vee', 'u-nut'],
+        ['u-ceo'],
+      );
+      expect(send).toHaveBeenCalledOnce();
+      expect(send).toHaveBeenCalledWith(weeklyMail, {
+        apiKey: 're_test',
+        from: email.from,
+        to: ['vee@example.test', 'nut@example.test'],
+        cc: ['ceo@example.test'],
+        idempotencyKey: 'notification-n-mail',
+      });
+    });
+
+    it('drops someone made inactive since 09:00', async () => {
+      const { send } = await run(
+        [person('u-vee'), person('u-nut', false), person('u-ceo')],
+        ['u-vee', 'u-nut'],
+        ['u-ceo'],
+      );
+      expect(send).toHaveBeenCalledWith(
+        weeklyMail,
+        expect.objectContaining({ to: ['vee@example.test'], cc: ['ceo@example.test'] }),
+      );
+    });
+
+    it('drops someone who became a client login since 09:00', async () => {
+      const { send } = await run(
+        [person('u-vee'), { ...person('u-nut'), role: 'client' }, person('u-ceo')],
+        ['u-vee', 'u-nut'],
+        ['u-ceo'],
+      );
+      expect(send).toHaveBeenCalledWith(
+        weeklyMail,
+        expect.objectContaining({ to: ['vee@example.test'], cc: ['ceo@example.test'] }),
+      );
+    });
+
+    it('with nobody active left in To, the Cc moves up', async () => {
+      const { send } = await run([person('u-vee', false), person('u-ceo')], ['u-vee'], ['u-ceo']);
+      expect(send).toHaveBeenCalledWith(
+        weeklyMail,
+        expect.objectContaining({ to: ['ceo@example.test'], cc: [] }),
+      );
+    });
+
+    it('with nobody active at all, fails the row without sending', async () => {
+      const { send, d } = await run([person('u-vee', false), person('u-ceo', false)], ['u-vee'], ['u-ceo']);
+      expect(send).not.toHaveBeenCalled();
+      const update = d.calls.find((c) => c.table === 'notifications' && c.op === 'update');
+      expect(update?.values).toMatchObject({ status: 'failed' });
+    });
+
+    it('a failed read of the people is retried, not sent', async () => {
+      const send = vi.fn(async () => ({ ok: true as const, id: 'em_1' }));
+      const d = fakeDb({
+        'rpc.claim_notifications': (c: FakeCall) => ({
+          data: (c.values as { p_channel: string }).p_channel === 'email' ? [mailRow] : [],
+        }),
+        'incidents.select': { data: [] },
+        'profiles.select': (c: FakeCall) =>
+          !c.filters.some(([m, k]) => m === 'eq' && k === 'is_active')
+            ? { error: { message: 'boom' } }
+            : { data: [] },
+        'reports.select': {
+          data: [{ id: 'r-weekly', kind: 'weekly', chat: chatCard, email: addressed(['u-vee'], ['u-ceo']) }],
+        },
+        'notifications.select': { data: [] },
+        'notifications.update': { data: [{ id: 'x' }] },
+      });
+      await dispatchNotifications(deps(d, { send }));
+      expect(send).not.toHaveBeenCalled();
+      // The failing read is the addressing's own: by the stored ids.
+      const read = d.calls.filter((c) => c.table === 'profiles').at(-1)!;
+      expect(read.filters).toContainEqual(['in', 'id', ['u-vee', 'u-ceo']]);
+      const update = d.calls.find((c) => c.table === 'notifications' && c.op === 'update');
+      expect(update?.values).toMatchObject({ status: 'queued' });
     });
   });
 });

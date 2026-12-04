@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recipientsLine, weeklyRecipientsOf } from './weekly';
+import { addressingLine, fieldOf, recipientsLine, weeklyRecipientsOf } from './weekly';
 
 const P = (id: string, display_name: string, role: string, gets_weekly_summary = false) => ({
   id,
@@ -40,6 +40,20 @@ describe('weeklyRecipientsOf (D-080)', () => {
     expect(r.ceo).toEqual([]);
     expect(r.added).toEqual([{ id: 'u1', name: 'Ceo', role: 'Stakeholder', alsoCeo: true }]);
     expect(r.others).toEqual([]);
+  });
+
+  it('the CEO is on Cc once someone is added, else on To; the one-email line needs two people (D-081)', () => {
+    const both = weeklyRecipientsOf(
+      [P('u1', 'Ceo', 'stakeholder'), P('u2', 'Vee', 'admin', true)],
+      new Set(),
+      true,
+    );
+    expect(fieldOf(both, 'ceo')).toBe('Cc');
+    expect(fieldOf(both, 'added')).toBe('To');
+    expect(addressingLine(both)).toBe('One email each Monday 09:00 — everyone on it sees who else got it.');
+    const ceoOnly = weeklyRecipientsOf([P('u1', 'Ceo', 'stakeholder')], new Set(), true);
+    expect(fieldOf(ceoOnly, 'ceo')).toBe('To');
+    expect(addressingLine(ceoOnly)).toBeNull();
   });
 
   it('counts one and none', () => {

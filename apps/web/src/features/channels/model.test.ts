@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EscalationStep } from '@dxt/shared';
 import {
+  alsoToOf,
   ceoLine,
   FLAPPING,
   ladderLine,
@@ -169,6 +170,29 @@ describe('delivery log', () => {
       ['INC-0142', 'Bua · client update due'],
       ['Digest', 'DxT Website Reports Space'],
     ]);
+  });
+
+  it('the one weekly summary email counts everyone it went to (D-081)', () => {
+    expect(alsoToOf({ to: ['u-vee', 'u-nut'], cc: ['u-ceo'] })).toBe(2);
+    expect(alsoToOf({ to: ['u-ceo'], cc: [] })).toBe(0);
+    expect(alsoToOf(null)).toBe(0);
+    expect(alsoToOf('odd')).toBe(0);
+    const [row] = logRows(
+      [
+        n({
+          id: 'w',
+          incidentNumber: null,
+          reportKind: 'weekly',
+          template: 'weekly_summary',
+          channel: 'email',
+          to: 'Vee',
+          alsoTo: 2,
+          sentAt: '2026-09-25T02:00:03Z',
+        }),
+      ],
+      NOW,
+    );
+    expect(row?.to).toBe('Vee + 2 · weekly summary');
   });
 
   it('newest first by the time shown: a held email sits where it went, not where it was queued', () => {

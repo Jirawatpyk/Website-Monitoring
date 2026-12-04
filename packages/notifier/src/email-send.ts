@@ -9,7 +9,10 @@ export interface EmailSendOptions {
   apiKey: string;
   /** "DxT Monitor <alerts@…>". */
   from: string;
-  to: string;
+  /** One address, or several on one email (the weekly summary, D-081). */
+  to: string | readonly string[];
+  /** Copied in; left out of the request when empty (D-081). */
+  cc?: readonly string[];
   /**
    * One key per message (`notification-<id>`): Resend answers a repeated key with the first
    * result for 24 h, so a retry after an unrecorded success never sends the email twice.
@@ -21,7 +24,8 @@ export interface EmailSendOptions {
 
 const RESEND_URL = 'https://api.resend.com/emails';
 // Provider messages can echo an address; an error is stored in the delivery log, so strip them.
-const EMAIL_ADDRESS = /[^\s<>"'@]+@[^\s<>"'@]+/g;
+// `,` and `;` end an address too: a list echoed as "a@x,b@y" leaves no domain behind (D-081).
+const EMAIL_ADDRESS = /[^\s<>"'@,;]+@[^\s<>"'@,;]+/g;
 
 /**
  * Sends one email through the Resend API. Never throws; the API key and the address never appear
@@ -29,7 +33,7 @@ const EMAIL_ADDRESS = /[^\s<>"'@]+@[^\s<>"'@]+/g;
  */
 export async function sendEmail(
   message: EmailMessage,
-  { apiKey, from, to, idempotencyKey, timeoutMs = 10_000, fetchImpl = fetch }: EmailSendOptions,
+  { apiKey, from, to, cc, idempotencyKey, timeoutMs = 10_000, fetchImpl = fetch }: EmailSendOptions,
 ): Promise<EmailSendResult> {
   try {
     const res = await fetchImpl(RESEND_URL, {
@@ -41,7 +45,8 @@ export async function sendEmail(
       },
       body: JSON.stringify({
         from,
-        to: [to],
+        to: typeof to === 'string' ? [to] : [...to],
+        ...(cc?.length ? { cc: [...cc] } : {}),
         subject: message.subject,
         html: message.html,
         text: message.text,
