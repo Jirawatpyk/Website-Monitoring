@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { FOCUS_TARGET } from '@/components/focus-target';
 import { SECTION_HEADING } from '@/features/settings';
 import { setWeeklySummary } from '../actions';
-import { recipientsLine, type WeeklyPerson, type WeeklyRecipients } from '../weekly';
+import { addressingLine, fieldOf, recipientsLine, type WeeklyPerson, type WeeklyRecipients } from '../weekly';
 
 type Open = { kind: 'add' } | { kind: 'remove'; person: WeeklyPerson } | null;
 
@@ -95,13 +95,17 @@ export function WeeklySection({ weekly }: { weekly: WeeklyRecipients | null }) {
           </h3>
           <ul className="m-0 flex list-none flex-col p-0" aria-label="Weekly summary email recipients">
             {weekly.ceo.map((p) => (
-              <Row key={p.id} person={p} why="CEO · a Stakeholder who manages no client" />
+              <Row
+                key={p.id}
+                person={p}
+                why={`${fieldOf(weekly, 'ceo')} · CEO · a Stakeholder who manages no client`}
+              />
             ))}
             {weekly.added.map((p) => (
               <Row
                 key={p.id}
                 person={p}
-                why={p.alsoCeo ? 'Added by an Admin · also the CEO by rule' : 'Added by an Admin'}
+                why={`To · ${p.alsoCeo ? 'Added by an Admin · also the CEO by rule' : 'Added by an Admin'}`}
                 onRemove={() => show({ kind: 'remove', person: p })}
               />
             ))}
@@ -111,6 +115,11 @@ export function WeeklySection({ weekly }: { weekly: WeeklyRecipients | null }) {
               </li>
             )}
           </ul>
+          {addressingLine(weekly) && (
+            <p className="m-0 border-t border-border-subtle px-4 py-3 text-xs text-fg-secondary md:px-5">
+              {addressingLine(weekly)}
+            </p>
+          )}
           <p className="m-0 border-t border-border-subtle px-4 py-3 text-xs text-fg-secondary md:hidden">
             The list changes on a larger screen.
           </p>
@@ -213,7 +222,7 @@ function AddDialog({
       size="sm"
       onClose={() => !pending && onClose()}
       title="Add to the weekly summary email"
-      description="They get the same email as the CEO every Monday 09:00. Alerts and escalation don’t change."
+      description="They’re on the To line of the weekly summary email every Monday 09:00; the CEO, if there is one, is copied in. Alerts and escalation don’t change."
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={pending}>

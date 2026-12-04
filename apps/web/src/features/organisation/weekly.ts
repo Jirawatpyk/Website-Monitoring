@@ -58,6 +58,19 @@ export function weeklyRecipientsOf(
   return out;
 }
 
+/**
+ * Which field of the one weekly email a row lands in (D-081): the added people are To; the CEO is Cc,
+ * or To when nobody is added.
+ */
+export const fieldOf = (r: WeeklyRecipients, kind: 'ceo' | 'added'): 'To' | 'Cc' =>
+  kind === 'ceo' && r.added.length > 0 ? 'Cc' : 'To';
+
+/** The line under the list (D-081): one email, so everyone on it sees who else got it. */
+export const addressingLine = (r: WeeklyRecipients) =>
+  r.ceo.length + r.added.length > 1
+    ? 'One email each Monday 09:00 — everyone on it sees who else got it.'
+    : null;
+
 /** The count line under the heading: "3 people get it by email". */
 export const recipientsLine = (r: WeeklyRecipients) => {
   const n = r.ceo.length + r.added.length;

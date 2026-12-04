@@ -33,6 +33,22 @@ describe('sendEmail (Resend)', () => {
     });
   });
 
+  it('sends one email to several people with a Cc (the weekly summary, D-081)', async () => {
+    const fetchImpl = vi.fn(async () => Response.json({ id: 'em_2' }));
+    const many = { ...opts, to: ['a@example.test', 'b@example.test'], cc: ['ceo@example.test'], fetchImpl };
+    expect(await sendEmail(message, many)).toEqual({ ok: true, id: 'em_2' });
+    const body = JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body.to).toEqual(['a@example.test', 'b@example.test']);
+    expect(body.cc).toEqual(['ceo@example.test']);
+  });
+
+  it('leaves Cc out when it is empty', async () => {
+    const fetchImpl = vi.fn(async () => Response.json({ id: 'em_3' }));
+    await sendEmail(message, { ...opts, cc: [], fetchImpl });
+    const body = JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body).not.toHaveProperty('cc');
+  });
+
   it('accepts a success without an id', async () => {
     const fetchImpl = vi.fn(async () => new Response('', { status: 200 }));
     expect(await sendEmail(message, { ...opts, fetchImpl })).toEqual({ ok: true, id: null });

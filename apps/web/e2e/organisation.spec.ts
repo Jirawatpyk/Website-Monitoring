@@ -183,7 +183,7 @@ test.describe('organisation (local Supabase)', () => {
     await add.getByRole('button', { name: 'Add person' }).click();
     await expect(page.getByText(`Added ${viewer.name} · logged`, { exact: false })).toBeFocused();
     const row = list.getByRole('listitem').filter({ hasText: viewer.name });
-    await expect(row.getByText('Added by an Admin')).toBeVisible();
+    await expect(row.getByText('To · Added by an Admin')).toBeVisible();
     await page.locator('#weekly').screenshot({ path: info.outputPath('weekly-section.png') });
 
     await page.getByRole('button', { name: `Remove ${viewer.name} from the weekly summary email` }).click();

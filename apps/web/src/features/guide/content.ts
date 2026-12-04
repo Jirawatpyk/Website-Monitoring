@@ -894,7 +894,7 @@ function drafts(f: GuideFacts): Draft[] {
           B('Daily digest at 09:00', 'posts to the DxT Website Reports Space, not the Alerts Space.'),
           B(
             'Weekly summary on Monday',
-            'posts there too, and the CEO gets it by email, with anyone an Admin adds on Settings › Organisation.',
+            'posts there too, and goes as one email: To the people an Admin adds on Settings › Organisation, with the CEO on Cc.',
           ),
           B(
             'Uptime = 1 − DOWN minutes ÷ minutes in the window,',

@@ -267,7 +267,7 @@ describe('weekly email (WeeklyEmail board, §36)', () => {
     expect(at.every((n) => n >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(mail.text).toContain('Open incidents: https://monitor.example/incidents');
-    expect(mail.text).toContain('You got this because you get the weekly summary as the CEO.');
+    expect(mail.text).toContain('You got this because you’re on the weekly summary list in DxT Monitor.');
   });
 
   it('COMING UP words the on-call week as the board; the button sits beside the DxT mark', () => {

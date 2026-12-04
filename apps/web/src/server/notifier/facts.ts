@@ -14,7 +14,11 @@ export interface ReportRow {
   id: string;
   kind: 'daily' | 'weekly';
   chat: ChatMessage;
-  email: EmailMessage | null;
+  /**
+   * `addressing` (D-081): the weekly summary goes once, TO and CC these user ids. A row queued before it
+   * has none and goes to its own person alone.
+   */
+  email: (EmailMessage & { addressing?: { to: string[]; cc: string[] } }) | null;
 }
 
 export interface Owner {

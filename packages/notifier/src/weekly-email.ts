@@ -36,7 +36,7 @@ const esc = escapeHtml;
 
 export const WEEKLY_EMAIL_FOOTER =
   'Times in Thailand time (UTC+7). This is an automated record — replies aren’t read.';
-const WHY = 'You got this because you get the weekly summary as the CEO.';
+const WHY = 'You got this because you’re on the weekly summary list in DxT Monitor.';
 
 type BadgeKind = 'down' | 'problem' | 'wasDown' | 'wasProblem' | 'maintenance' | 'muted';
 const BADGE_WORD: Record<BadgeKind, string> = {

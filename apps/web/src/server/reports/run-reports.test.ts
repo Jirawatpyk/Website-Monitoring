@@ -255,18 +255,47 @@ describe('runReports (S14, D-056)', () => {
     expect(queued(d).map((q) => q.p_kind)).toEqual(['daily']);
   });
 
-  it('emails the people added on Settings › Organisation too, once each (D-080)', async () => {
-    const d = db({}, { data: [{ id: 'u-neung' }, { id: 'u-ceo' }] });
+  it('nobody added: one email to the CEO, no Cc (D-081)', async () => {
+    const d = db();
     await runReports(deps(d), NOW);
-    expect(queued(d)[1]).toMatchObject({ p_recipients: ['u-ceo', 'u-neung'] });
-    expect(queued(d)[1]!.p_email).not.toBeNull();
+    expect(queued(d)[1]).toMatchObject({
+      p_recipients: ['u-ceo'],
+      p_email: { addressing: { to: ['u-ceo'], cc: [] } },
+    });
+  });
+
+  it('one email TO the people added on Settings › Organisation, CC the CEO, one row (D-080, D-081)', async () => {
+    const d = db({}, { data: [{ id: 'u-vee' }, { id: 'u-nut' }, { id: 'u-vee' }] });
+    await runReports(deps(d), NOW);
+    expect(queued(d)[1]).toMatchObject({
+      p_recipients: ['u-vee'],
+      p_email: {
+        subject: 'DxT Monitor · Weekly summary · 21–27 Sep',
+        addressing: { to: ['u-vee', 'u-nut'], cc: ['u-ceo'] },
+      },
+    });
+  });
+
+  it('a CEO the Admin also added stays in To, not twice', async () => {
+    const d = db({}, { data: [{ id: 'u-vee' }, { id: 'u-ceo' }] });
+    await runReports(deps(d), NOW);
+    expect(queued(d)[1]).toMatchObject({ p_email: { addressing: { to: ['u-vee', 'u-ceo'], cc: [] } } });
+  });
+
+  it('no CEO and nobody added: no email', async () => {
+    const d = db({ 'clients.select': { data: [{ am_user_id: 'u-ceo' }, { am_user_id: 'u-bua' }] } });
+    await runReports(deps(d), NOW);
+    expect(queued(d)[1]).toMatchObject({ p_email: null, p_recipients: [] });
   });
 
   it('before migrate-production adds the flag, the CEO alone', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const d = db({}, { error: { code: '42703', message: 'no column' } });
     await runReports(deps(d), NOW);
-    expect(queued(d)[1]).toMatchObject({ p_recipients: ['u-ceo'] });
+    expect(queued(d)[1]).toMatchObject({
+      p_recipients: ['u-ceo'],
+      p_email: { addressing: { to: ['u-ceo'], cc: [] } },
+    });
     expect(err).toHaveBeenCalledWith(expect.stringContaining('weekly_recipients_flag_missing'));
   });
 

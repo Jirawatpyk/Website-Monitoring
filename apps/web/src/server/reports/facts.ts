@@ -570,11 +570,18 @@ export async function loadCeoIds(db: DbClient): Promise<string[]> {
     .filter((id) => !ams.has(id));
 }
 
+/** Who one weekly summary email goes to (D-081): user ids, never addresses — they are read at send time. */
+export interface WeeklyAddressing {
+  to: string[];
+  cc: string[];
+}
+
 /**
- * Who gets the weekly summary email (D-080): the CEO plus the active people an Admin added on Settings ›
- * Organisation. Until `migrate-production` adds the flag (the deploy runs first), the CEO alone.
+ * The weekly summary email's addressing (D-080, D-081): one email TO the active people an Admin added on
+ * Settings › Organisation, CC the CEO. Nobody added: TO the CEO. Until `migrate-production` adds the flag
+ * (the deploy runs first), the CEO alone.
  */
-export async function loadWeeklyRecipientIds(db: DbClient): Promise<string[]> {
+export async function loadWeeklyAddressing(db: DbClient): Promise<WeeklyAddressing> {
   const [ceos, added] = await Promise.all([
     loadCeoIds(db),
     db
@@ -587,7 +594,9 @@ export async function loadWeeklyRecipientIds(db: DbClient): Promise<string[]> {
   ]);
   if (added.error?.code === '42703') {
     console.error(JSON.stringify({ event: 'weekly_recipients_flag_missing' }));
-    return ceos;
+    return { to: ceos, cc: [] };
   }
-  return [...new Set([...ceos, ...must(added, 'profiles').map((p) => p.id)])];
+  const to = [...new Set(must(added, 'profiles').map((p) => p.id))];
+  if (!to.length) return { to: ceos, cc: [] };
+  return { to, cc: ceos.filter((id) => !to.includes(id)) };
 }

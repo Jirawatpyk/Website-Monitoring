@@ -4,7 +4,7 @@ import { BANGKOK_OFFSET_MS, bangkokDayStart } from '@dxt/shared';
 import type { Json } from '@dxt/db';
 import type { CronJobResult } from '../cron-job';
 import { dispatchNotifications, type DispatchDeps } from '../notifier/dispatch';
-import { loadDigestFacts, loadWeeklyFacts, loadWeeklyRecipientIds } from './facts';
+import { loadDigestFacts, loadWeeklyAddressing, loadWeeklyFacts } from './facts';
 
 const DAY_MS = 86_400_000;
 
@@ -17,7 +17,7 @@ export const isBangkokMonday = (at: Date) => new Date(at.getTime() + BANGKOK_OFF
 
 /**
  * The reports cron at 09:00 Bangkok (S14, FR-12, D-056): queues the daily digest — and on Monday the
- * weekly summary, emailed to the CEO and the people added on Settings › Organisation (D-080) — rendered now, then sends them. Queuing is once per report and
+ * weekly summary, one email TO the people added on Settings › Organisation and CC the CEO (D-080, D-081) — rendered now, then sends them. Queuing is once per report and
  * period (`queue_report`), so a cron that fires twice posts once. The reports' Healthchecks check is
  * pinged by the dispatcher when the digest's post really went (not here): a missing ping by 09:05 means
  * the monitor needs checking.
@@ -40,13 +40,15 @@ export async function runReports(deps: DispatchDeps, now: Date = new Date()): Pr
   if (isBangkokMonday(now)) {
     const facts = await loadWeeklyFacts(db, now, deps.appUrl);
     const model = weeklyModel(facts);
-    const recipients = deps.email ? await loadWeeklyRecipientIds(db) : [];
+    const addressing = deps.email ? await loadWeeklyAddressing(db) : { to: [], cc: [] };
+    // One email for everyone (D-081): one row, anchored on the first TO; the stored email names the rest.
+    const anchor = addressing.to[0] ?? addressing.cc[0];
     const queued = await db.rpc('queue_report', {
       p_kind: 'weekly',
       p_period_start: bangkokDate(new Date(bangkokDayStart(now).getTime() - 7 * DAY_MS)),
       p_chat: reportChat(model, 'weekly-summary') as unknown as Json,
-      p_email: (recipients.length ? weeklyEmail(facts) : null) as unknown as Json,
-      p_recipients: recipients,
+      p_email: (anchor ? { ...weeklyEmail(facts), addressing } : null) as unknown as Json,
+      p_recipients: anchor ? [anchor] : [],
     });
     if (queued.error) throw new Error(`queue_report weekly: ${queued.error.message}`);
     weekly = queued.data;
