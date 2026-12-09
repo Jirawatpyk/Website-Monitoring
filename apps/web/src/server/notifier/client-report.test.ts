@@ -1,7 +1,7 @@
 // @vitest-environment node
 import type { DbClient } from '@dxt/db';
 import { describe, expect, it, vi } from 'vitest';
-import { deliverClientReport, markClientReportSend } from './client-report';
+import { deliverClientReport } from './client-report';
 
 // S20b (D-083 item 7). Sample client, AM and addresses are made up for the test.
 const SEND = {
@@ -108,11 +108,5 @@ describe('deliverClientReport', () => {
     expect(
       await deliverClientReport({ db: f.db, apiKey: 'k', from: 'f' }, { ...ROW, channel: 'google_chat' }),
     ).toMatchObject({ ok: false, retryable: false });
-  });
-
-  it('marks the send', async () => {
-    const f = db();
-    await markClientReportSend(f.db, 's1', true);
-    expect(f.rpc).toHaveBeenCalledWith('mark_client_report_send', { p_send_id: 's1', p_delivered: true });
   });
 });

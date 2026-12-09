@@ -2,7 +2,7 @@
 -- who can read the addresses, and the scheduled-report switches (set_scheduled_report).
 begin;
 \ir _helpers.psql
-select plan(32);
+select plan(35);
 
 -- ── Fixtures (as postgres) ───────────────────────────────────────────────
 update public.profiles set is_active = false where true;
@@ -16,9 +16,9 @@ insert into ids values
 create function pg_temp.uid(p text) returns uuid language sql as $$ select id from ids where name = p $$;
 grant execute on function pg_temp.uid(text) to anon, authenticated, service_role;
 
-insert into public.clients (name, am_user_id, language, contact_email) values
-  ('Acme pgTAP', pg_temp.uid('bua'), 'en', null),
-  ('Other pgTAP', pg_temp.uid('arm'), 'th', null);
+insert into public.clients (name, am_user_id, language) values
+  ('Acme pgTAP', pg_temp.uid('bua'), 'en'),
+  ('Other pgTAP', pg_temp.uid('arm'), 'th');
 insert into public.clients (name, is_internal) values ('Internal pgTAP', true);
 create function pg_temp.cid(p text) returns uuid language sql as $$ select id from public.clients where name = p $$;
 grant execute on function pg_temp.cid(text) to anon, authenticated, service_role;
@@ -99,6 +99,19 @@ select tests.authenticate_as(pg_temp.uid('mint'));
 select is((select count(*)::int from public.client_report_contacts), 0, 'a Viewer reads none');
 select tests.authenticate_as(pg_temp.uid('tao'));
 select is((select count(*)::int from public.client_report_contacts), 1, 'an Admin reads them');
+
+-- ── Delivery changes only through the function (security review L3, M1, L2) ──────────────────────
+select tests.authenticate_as(pg_temp.uid('tao'));
+select throws_ok(format($$update public.clients set report_delivery = 'auto', report_auto_since = '2020-01-01' where id = %L$$,
+  pg_temp.cid('Other pgTAP')), '42501', 'Change report delivery on Settings › Organisation',
+  'an Admin can''t backdate automatic delivery directly');
+reset role;
+select hasnt_column('public', 'clients', 'contact_email', 'the old single address is gone (staff-read, Viewers too)');
+update public.profiles set role = 'viewer' where id = pg_temp.uid('arm');
+insert into public.client_report_contacts (client_id, email) values (pg_temp.cid('Other pgTAP'), 'it@other.test');
+select tests.authenticate_as(pg_temp.uid('arm'));
+select is((select count(*)::int from public.client_report_contacts), 0, 'a Viewer set as AM by mistake reads no addresses');
+reset role;
 
 -- ── Switches ─────────────────────────────────────────────────────────────
 select tests.authenticate_as(pg_temp.uid('bua'));

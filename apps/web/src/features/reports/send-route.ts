@@ -40,6 +40,7 @@ const SQL_WORDS = new Set([
   'month_running',
   'needs_root_cause',
   'sending',
+  'too_soon',
   'already_sent',
   'not_sent',
   'resend_same',
@@ -101,6 +102,9 @@ export function reportSendHandler(deps: SendRouteDeps = {}) {
     }
     const draft = (await loadDrafts(db, month, clientId)).get(clientId);
     if (!draft?.figures) return refuse('No draft yet — it is made on the 1st at 06:00.', 404);
+    // The draft the person looked at must be the one sent (db review M4); a frozen one can't move.
+    if (version && !draft.frozenAt && Date.parse(version) !== Date.parse(draft.generatedAt))
+      return refuse('The draft changed a moment ago — check it again.', 409);
 
     // A note is printed into its own file, this report's (the SQL checks the path and the file).
     let sentPath: string | null = null;
@@ -120,7 +124,7 @@ export function reportSendHandler(deps: SendRouteDeps = {}) {
       p_report_id: draft.id,
       p_kind: kind,
       p_note: note ?? undefined,
-      p_version: version ?? undefined,
+      p_version: draft.generatedAt,
       p_sent_path: sentPath ?? undefined,
     });
     if (error) {

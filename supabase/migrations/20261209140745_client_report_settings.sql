@@ -25,7 +25,7 @@ alter table public.client_report_contacts enable row level security;
 create policy client_report_contacts_select on public.client_report_contacts
   for select to authenticated using (
     (select public.current_app_role()) = 'admin'
-    or ((select public.is_staff()) and exists (
+    or ((select public.current_app_role()) in ('responder', 'stakeholder') and exists (
       select 1 from public.clients c where c.id = client_id and c.am_user_id = (select auth.uid()))));
 
 revoke all on public.client_report_contacts from public, anon, authenticated;
@@ -38,6 +38,8 @@ select c.id, c.contact_email from public.clients c
 where c.contact_email is not null and not c.is_internal
   and c.contact_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'
 on conflict do nothing;
+-- …and the column goes: `clients` is staff-read (Viewers too), the addresses aren't (security review M1).
+alter table public.clients drop column contact_email;
 
 -- ── Delivery per client ──────────────────────────────────────────────────────────────────────────
 -- 'am' = "Draft, AM sends" (every existing client); 'auto' = "Sent monthly". report_auto_since is
@@ -46,6 +48,28 @@ alter table public.clients
   add column report_delivery text not null default 'am' check (report_delivery in ('auto', 'am')),
   add column report_auto_since timestamptz,
   add constraint clients_report_auto_since check ((report_delivery = 'auto') = (report_auto_since is not null));
+
+-- Only set_client_report_settings changes delivery (its rules: contacts, the note, report_auto_since now).
+-- A signed-in session writing the columns directly is refused (security review L3), as sites' mute fields.
+create function private.clients_guard_report_fields()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user = 'authenticated' and coalesce(current_setting('dxt.report_settings_write', true), '') <> 'on'
+     and (tg_op = 'INSERT' and (new.report_delivery <> 'am' or new.report_auto_since is not null)
+          or tg_op = 'UPDATE' and (new.report_delivery is distinct from old.report_delivery
+                                   or new.report_auto_since is distinct from old.report_auto_since)) then
+    raise exception 'Change report delivery on Settings › Organisation' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function private.clients_guard_report_fields() from public, anon, authenticated;
+create trigger clients_guard_report_fields
+  before insert or update on public.clients
+  for each row execute function private.clients_guard_report_fields();
 
 -- ── Scheduled-report switches (D-083 item 8) ─────────────────────────────────────────────────────
 -- Read by the crons; a database without them counts every switch as on.

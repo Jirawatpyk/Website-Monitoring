@@ -22,6 +22,7 @@ describe('clientReportEmail (S20b, D-083 item 7)', () => {
       'Uptime 99.98% · 1 incident (1 outage)',
       'Questions? Reply to this email and it reaches Bua, your account manager.',
       'DxT Solutions',
+      '--',
       "You get this because you're a report contact for Bangkok Airways at DxT Solutions.",
     ]);
     expect(m.html).toContain('lang="en"');
@@ -36,6 +37,7 @@ describe('clientReportEmail (S20b, D-083 item 7)', () => {
       'Uptime 99.98% · incident 1 ครั้ง (ล่ม 1 ครั้ง)',
       'มีคำถาม ตอบกลับอีเมลนี้ได้เลย จะถึงคุณ Bua ผู้ดูแลบัญชีของท่าน',
       'DxT Solutions',
+      '--',
       'คุณได้รับอีเมลนี้เพราะเป็นผู้รับรายงานของ Bangkok Airways ที่ DxT Solutions',
     ]);
   });

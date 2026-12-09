@@ -293,6 +293,10 @@ begin
   if v_pending then
     raise exception 'It is being sent now — wait a minute' using errcode = '22023', hint = 'sending';
   end if;
+  if exists (select 1 from public.client_report_sends s
+             where s.report_id = v.id and s.created_at > now() - interval '10 minutes') then
+    raise exception 'It was sent a few minutes ago — try again later' using errcode = '22023', hint = 'too_soon';
+  end if;
   if p_kind = 'manual' and v_delivered then
     raise exception 'It was sent already — resend it instead' using errcode = '22023', hint = 'already_sent';
   end if;
@@ -302,9 +306,9 @@ begin
   if p_kind = 'resend' and (v_note is not null or p_sent_path is not null) then
     raise exception 'A resend sends the same file' using errcode = '22023', hint = 'resend_same';
   end if;
-  -- The draft the person reviewed (a frozen one can't move).
-  if v.frozen_at is null and p_version is not null
-     and date_trunc('milliseconds', v.generated_at) <> date_trunc('milliseconds', p_version) then
+  -- The draft the person reviewed (a frozen one can't move), always named on a first send.
+  if v.frozen_at is null and (p_version is null
+     or date_trunc('milliseconds', v.generated_at) <> date_trunc('milliseconds', p_version)) then
     raise exception 'The draft changed a moment ago — check it again' using errcode = '22023', hint = 'draft_changed';
   end if;
   if v_note is not null and length(v_note) > 1000 then
@@ -403,6 +407,7 @@ as $$
 declare
   v_old text;
   v_frozen timestamptz;
+  v_rows integer;
 begin
   select storage_path, frozen_at into v_old, v_frozen
   from public.client_reports where client_id = p_client_id and month = p_month for update;
@@ -414,6 +419,10 @@ begin
   on conflict (client_id, month) do update
     set figures = excluded.figures, storage_path = excluded.storage_path, generated_at = excluded.generated_at
     where public.client_reports.frozen_at is null;
+  get diagnostics v_rows = row_count;
+  if v_rows = 0 then
+    return null;
+  end if;
   return coalesce(v_old, '');
 end;
 $$;
@@ -421,20 +430,29 @@ revoke execute on function public.save_client_report_draft(uuid, date, jsonb, te
 grant execute on function public.save_client_report_draft(uuid, date, jsonb, text, timestamptz) to service_role;
 
 -- ── The notifier's outcome ───────────────────────────────────────────────────────────────────────
--- Marks a send delivered or failed (service role, from the notifier).
-create function public.mark_client_report_send(p_send_id uuid, p_delivered boolean)
-returns void
-language sql
+-- A send is delivered when its email row is sent, failed when the row fails or is set aside. A trigger,
+-- so both change in one transaction: a send can never stay "being sent" (db review M2).
+create function private.client_report_send_outcome()
+returns trigger
+language plpgsql
 security definer
 set search_path = ''
 as $$
+begin
   update public.client_report_sends
-    set delivered_at = case when p_delivered then coalesce(delivered_at, now()) else delivered_at end,
-        failed_at = case when p_delivered then null else coalesce(failed_at, now()) end
-    where id = p_send_id;
+    set delivered_at = case when new.status = 'sent' then coalesce(delivered_at, now()) else delivered_at end,
+        failed_at = case when new.status = 'sent' then null else coalesce(failed_at, now()) end
+    where id = new.client_report_send_id;
+  return null;
+end;
 $$;
-revoke execute on function public.mark_client_report_send(uuid, boolean) from public, anon, authenticated;
-grant execute on function public.mark_client_report_send(uuid, boolean) to service_role;
+revoke execute on function private.client_report_send_outcome() from public, anon, authenticated;
+create trigger notifications_client_report_outcome
+  after update of status on public.notifications
+  for each row
+  when (new.client_report_send_id is not null and new.status in ('sent', 'failed', 'cancelled')
+        and old.status is distinct from new.status)
+  execute function private.client_report_send_outcome();
 
 -- The drafts cron's note that a frozen report's live figures changed (null = they match again).
 create function public.note_client_report_change(p_report_id uuid, p_changed boolean)

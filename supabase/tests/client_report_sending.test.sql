@@ -4,7 +4,7 @@
 -- email row and the audit rows.
 begin;
 \ir _helpers.psql
-select plan(41);
+select plan(44);
 
 select tests.clear_sites();
 update public.profiles set is_active = false where true;
@@ -63,9 +63,11 @@ select throws_ok(format($$select public.send_client_report(%L, 'resend')$$, pg_t
   '22023', 'It hasn''t been sent yet', 'resend needs a send first');
 select throws_ok(format($$select public.send_client_report(%L, 'manual', null, '2026-11-02T00:00:00Z')$$, pg_temp.rid('Acme pgTAP')),
   '22023', 'The draft changed a moment ago — check it again', 'a draft refreshed since it was looked at');
-select throws_ok(format($$select public.send_client_report(%L, 'manual', 'Hi', null, null)$$, pg_temp.rid('Acme pgTAP')),
+select throws_ok(format($$select public.send_client_report(%L, 'manual')$$, pg_temp.rid('Acme pgTAP')),
+  '22023', 'The draft changed a moment ago — check it again', 'a first send names the draft it sends (db review M4)');
+select throws_ok(format($$select public.send_client_report(%L, 'manual', 'Hi', '2026-11-01T00:00:00Z', null)$$, pg_temp.rid('Acme pgTAP')),
   '22023', 'A note needs its printed file', 'a note comes with its printed file');
-select throws_ok(format($$select public.send_client_report(%L, 'manual', 'Hi', null, %L)$$, pg_temp.rid('Acme pgTAP'),
+select throws_ok(format($$select public.send_client_report(%L, 'manual', 'Hi', '2026-11-01T00:00:00Z', %L)$$, pg_temp.rid('Acme pgTAP'),
   pg_temp.cid('Beta pgTAP') || '/2026-10/sent-1765000000000.pdf'),
   '22023', 'The printed file isn''t there', 'another client''s path is refused');
 
@@ -96,12 +98,18 @@ select tests.authenticate_as(pg_temp.uid('bua'));
 select throws_ok(format($$select public.send_client_report(%L, 'resend')$$, pg_temp.rid('Acme pgTAP')),
   '22023', 'It is being sent now — wait a minute', 'nothing while the first is in flight');
 
--- Delivered.
+-- Delivered: the email row sent marks the send, in the same transaction (db review M2).
 reset role;
 set local role service_role;
-select lives_ok($$select public.mark_client_report_send((select id from public.client_report_sends), true)$$,
-  'the notifier marks it delivered');
+select lives_ok($$update public.notifications set status = 'sent', sent_at = now() where client_report_send_id is not null$$,
+  'the notifier sends the email row');
 reset role;
+select ok((select delivered_at is not null from public.client_report_sends), 'the send is delivered with it');
+select tests.authenticate_as(pg_temp.uid('bua'));
+select throws_ok(format($$select public.send_client_report(%L, 'resend')$$, pg_temp.rid('Acme pgTAP')),
+  '22023', 'It was sent a few minutes ago — try again later', 'one send every 10 minutes (security review L1)');
+reset role;
+update public.client_report_sends set created_at = now() - interval '1 hour';
 select tests.authenticate_as(pg_temp.uid('bua'));
 select throws_ok(format($$select public.send_client_report(%L, 'manual')$$, pg_temp.rid('Acme pgTAP')),
   '22023', 'It was sent already — resend it instead', 'a second first-send is refused');
@@ -188,7 +196,7 @@ select ok((select frozen_at is not null from public.client_reports where id = pg
   'an automatic send freezes the report too');
 
 -- No contacts: never sent.
-update public.client_report_sends set delivered_at = now() where delivered_at is null;
+update public.client_report_sends set delivered_at = now(), created_at = now() - interval '1 hour' where delivered_at is null;
 delete from public.client_report_contacts where client_id = pg_temp.cid('Acme pgTAP');
 select tests.authenticate_as(pg_temp.uid('tao'));
 select throws_ok(format($$select public.send_client_report(%L, 'resend')$$, pg_temp.rid('Acme pgTAP')),

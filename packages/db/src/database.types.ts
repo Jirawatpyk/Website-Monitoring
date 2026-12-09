@@ -235,14 +235,14 @@ isOneToOne: false
                   ]
                 },"clients": {
                   Row: {
-                    "am_user_id": string | null,"contact_email": string | null,"created_at": string,"id": string,"is_internal": boolean,"language": string,"name": string,"report_auto_since": string | null,"report_delivery": string,"updated_at": string
+                    "am_user_id": string | null,"created_at": string,"id": string,"is_internal": boolean,"language": string,"name": string,"report_auto_since": string | null,"report_delivery": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "am_user_id"?: string | null,"contact_email"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name": string,"report_auto_since"?: string | null,"report_delivery"?: string,"updated_at"?: string
+                    "am_user_id"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name": string,"report_auto_since"?: string | null,"report_delivery"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "am_user_id"?: string | null,"contact_email"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name"?: string,"report_auto_since"?: string | null,"report_delivery"?: string,"updated_at"?: string
+                    "am_user_id"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name"?: string,"report_auto_since"?: string | null,"report_delivery"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1459,9 +1459,6 @@ isOneToOne: false
 { Args: { "p_user_id"?: string }; Returns: {
               "created_at": string,"id": string,"is_current": boolean,"last_used": string,"user_agent": string,"user_id": string
             }[]
-                           },
-"mark_client_report_send":
-{ Args: { "p_delivered": boolean,"p_send_id": string }; Returns: undefined
                            },
 "mark_client_update":
 { Args: { "p_incident_id": string,"p_not_needed": boolean,"p_note": string }; Returns: undefined

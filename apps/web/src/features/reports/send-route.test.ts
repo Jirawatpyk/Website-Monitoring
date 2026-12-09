@@ -103,7 +103,7 @@ describe('POST /api/reports/[clientId]/[month]/send', () => {
       p_report_id: 'r1',
       p_kind: 'resend',
       p_note: undefined,
-      p_version: undefined,
+      p_version: FIGURES.generatedAt,
       p_sent_path: undefined,
     });
   });
@@ -135,6 +135,16 @@ describe('POST /api/reports/[clientId]/[month]/send', () => {
   ])('refuses %s', async (_, d, req, c, status) => {
     expect((await d.handler(req, c)).status).toBe(status);
     expect(d.rpc).not.toHaveBeenCalled();
+  });
+
+  it('a draft that changed since the person looked is refused before printing', async () => {
+    const d = deps();
+    const res = await d.handler(
+      post({ kind: 'manual', note: 'Hi', version: '2026-11-02T00:00:00.000Z' }),
+      ctx(),
+    );
+    expect(res.status).toBe(409);
+    expect(d.render).not.toHaveBeenCalled();
   });
 
   it('another client’s AM is refused before anything is printed', async () => {

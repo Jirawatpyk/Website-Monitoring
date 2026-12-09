@@ -66,7 +66,6 @@ insert into audit_classes (fn, kind, note) values
   ('send_client_report', 'audited', 'client_report_sending.test.sql'),
   ('engine_auto_send_client_report', 'audited', 'client_report_sending.test.sql'),
   ('save_client_report_draft', 'exempt', 'Stores the drafts cron''s figures and file path, as the S20 upsert did; no config or incident state.'),
-  ('mark_client_report_send', 'exempt', 'The notifier''s delivery outcome for a send, as notification rows are; the send itself is audited.'),
   ('note_client_report_change', 'exempt', 'The drafts cron notes that a frozen report''s live figures differ; nothing a person changed.'),
   ('sign_out_user_everywhere', 'audited', 'users.test.sql'),
   ('sign_out_my_other_devices', 'audited', 'users.test.sql'),

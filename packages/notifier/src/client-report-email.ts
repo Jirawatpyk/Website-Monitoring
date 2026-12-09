@@ -1,4 +1,4 @@
-import { formatPercent } from '@dxt/shared';
+import { formatMonth, formatPercent } from '@dxt/shared';
 import { EMAIL_COLORS, escapeHtml, type EmailMessage } from './email-alerts';
 
 /**
@@ -22,20 +22,6 @@ export interface ClientReportEmailInput {
   am: string | null;
 }
 
-const MONTHS_EN = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 const MONTHS_TH = [
   'มกราคม',
   'กุมภาพันธ์',
@@ -53,7 +39,8 @@ const MONTHS_TH = [
 
 function monthWords(month: string, language: ReportLanguage): string {
   const [y, m] = month.split('-').map(Number) as [number, number];
-  return `${(language === 'th' ? MONTHS_TH : MONTHS_EN)[m - 1]} ${y}`;
+  // the 15th, so no time zone moves it to another month
+  return `${language === 'th' ? MONTHS_TH[m - 1] : formatMonth(new Date(Date.UTC(y, m - 1, 15)))} ${y}`;
 }
 
 function incidentsLine(i: ClientReportEmailInput): string {
@@ -110,18 +97,28 @@ export function clientReportEmail(i: ClientReportEmailInput): EmailMessage {
     : `You get this because you're a report contact for ${i.client} at DxT Solutions.`;
 
   const C = EMAIL_COLORS;
+  // Outlook desktop uses the first font it has: Leelawadee UI / Tahoma carry Thai on Windows.
   const font = th
-    ? "'Noto Sans Thai', -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+    ? "'Leelawadee UI', Tahoma, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
     : "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
   const p = (t: string, strong = false) =>
     `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${C.primary};${strong ? 'font-weight:600;' : ''}">${escapeHtml(t)}</p>`;
-  const html =
-    `<!doctype html><html lang="${i.language}"><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>` +
-    `<body style="margin:0;padding:24px;background:${C.canvas};font-family:${font}">` +
-    `<div style="max-width:560px;margin:0 auto;padding:28px;background:${C.surface};border:1px solid ${C.borderSubtle};border-radius:12px">` +
-    lines.map((t) => p(t, t === figures)).join('') +
-    `<p style="margin:20px 0 0;padding-top:14px;border-top:1px solid ${C.borderSubtle};font-size:12px;line-height:1.5;color:${C.secondary}">${escapeHtml(footer)}</p>` +
-    `</div></body></html>`;
-  const text = [...lines, '', footer].join('\n\n').replace(/\n\n\n\n/g, '\n\n');
+  // The project's email shell (emailLayout, weekly-email): nested presentation tables, 600 px, styles
+  // on the tables (Gmail drops <body> styles), a viewport meta and a hidden preheader.
+  const html = `<!doctype html>
+<html lang="${i.language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(subject)}</title></head>
+<body style="margin:0;padding:0;background:${C.canvas}">
+<div style="display:none;max-height:0;overflow:hidden">${escapeHtml(figures)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.canvas};font-family:${font}">
+<tr><td align="center" style="padding:24px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
+<tr><td style="background:${C.surface};border:1px solid ${C.border};border-radius:8px;padding:24px 28px">
+${lines.map((t) => p(t, t === figures)).join('')}
+</td></tr>
+<tr><td style="padding:16px 8px 0;text-align:center;font-size:12px;line-height:1.5;color:${C.secondary}">${escapeHtml(footer)}</td></tr>
+</table>
+</td></tr></table>
+</body></html>`;
+  const text = [...lines, '--', footer].join('\n\n');
   return { subject, html, text, headers: {} };
 }

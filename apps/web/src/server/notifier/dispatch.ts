@@ -1,4 +1,4 @@
-import { deliverClientReport, markClientReportSend } from './client-report';
+import { deliverClientReport } from './client-report';
 import 'server-only';
 import type { DbClient } from '@dxt/db';
 import { buildAccountEmail, incidentThreadId, postChatMessage, sendEmail } from '@dxt/notifier';
@@ -291,10 +291,6 @@ async function dispatchChannel(
       continue;
     }
     summary[update.status === 'sent' ? 'sent' : update.status === 'queued' ? 'retrying' : 'failed'] += 1;
-
-    // A client report send is delivered, or failed for good (S20b): the Reports page reads it.
-    if (n.client_report_send_id && update.status !== 'queued')
-      await markClientReportSend(db, n.client_report_send_id, update.status === 'sent');
 
     // The reports' dead man's switch (D-056): it hears only about a post that really went, or didn't.
     if (n.report_id && channel === 'google_chat' && update.status !== 'queued') {

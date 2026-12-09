@@ -7,6 +7,7 @@ import { z } from 'zod';
  * Delivers one client report send (S20b, D-083 item 7): the stored PDF attached, To the contacts
  * frozen on the send, Cc and Reply-To the AM, from the reports sender. Read here, not in `loadFacts`:
  * a client report has no incident, owner or thread. Never throws; an unreadable send fails that row.
+ * Whether the send was delivered follows its email row in SQL (`notifications_client_report_outcome`).
  */
 
 export interface ClientReportDeliveryDeps {
@@ -75,14 +76,6 @@ export async function deliverClientReport(
     ...(am ? { cc: [am.email], replyTo: am.email } : {}),
     attachments: [{ filename: clientReportFilename(client.name, month), content }],
     idempotencyKey: `notification-${notification.id}`,
-    // A PDF of a few hundred KB takes longer than a text email.
-    timeoutMs: 10_000,
   });
   return result.ok ? { ok: true, providerId: result.id } : result;
-}
-
-/** After the row's last attempt: the send is delivered, or failed for good (the page offers Send again). */
-export async function markClientReportSend(db: DbClient, sendId: string, delivered: boolean): Promise<void> {
-  const { error } = await db.rpc('mark_client_report_send', { p_send_id: sendId, p_delivered: delivered });
-  if (error) throw new Error(`mark_client_report_send: ${error.message}`);
 }
