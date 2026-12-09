@@ -24,8 +24,9 @@ alter table public.client_reports add constraint client_reports_storage_path_che
 );
 
 -- ── One row per send ─────────────────────────────────────────────────────────────────────────────
--- Who it went to is frozen here, from the contacts at the moment of sending. Readable by an Admin
--- or the client's AM only (the addresses are the client's).
+-- Who it went to is frozen here, from the contacts at the moment of sending. Every staff role reads
+-- whether and when a report went (the Reports page status), but not the addresses or the file: those
+-- columns aren't granted to signed-in sessions (the addresses are the client's, D-083 item 1).
 create table public.client_report_sends (
   id uuid primary key default gen_random_uuid(),
   report_id uuid not null references public.client_reports (id) on delete restrict,
@@ -49,14 +50,11 @@ create trigger client_report_sends_set_updated_at before update on public.client
   for each row execute function private.set_updated_at();
 
 alter table public.client_report_sends enable row level security;
-create policy client_report_sends_select on public.client_report_sends
-  for select to authenticated using (
-    (select public.current_app_role()) = 'admin'
-    or ((select public.is_staff()) and exists (
-      select 1 from public.client_reports r join public.clients c on c.id = r.client_id
-      where r.id = report_id and c.am_user_id = (select auth.uid()))));
+create policy client_report_sends_select_staff on public.client_report_sends
+  for select to authenticated using ((select public.is_staff()));
 revoke all on public.client_report_sends from public, anon, authenticated;
-grant select on public.client_report_sends to authenticated;
+grant select (id, report_id, kind, cc_user_id, sent_by, delivered_at, failed_at, created_at, updated_at)
+  on public.client_report_sends to authenticated;
 grant all on public.client_report_sends to service_role;
 
 -- ── notifications: a client report send is an eighth subject ─────────────────────────────────────

@@ -117,12 +117,13 @@ select results_eq(
 select is((select count(*)::int from public.audit_log where action = 'client_report.resend'), 1, 'the resend is audited');
 
 -- ── Who reads the sends ──────────────────────────────────────────────────────────────────────────
-select tests.authenticate_as(pg_temp.uid('bua'));
-select is((select count(*)::int from public.client_report_sends), 2, 'the AM reads their client''s sends');
 select tests.authenticate_as(pg_temp.uid('mint'));
-select is((select count(*)::int from public.client_report_sends), 0, 'a Viewer reads none');
-select tests.authenticate_as(pg_temp.uid('arm'));
-select is((select count(*)::int from public.client_report_sends), 0, 'another AM reads none');
+select is((select count(*)::int from public.client_report_sends where delivered_at is not null), 1,
+  'every staff role reads whether a report went (a Viewer too)');
+select throws_ok($$select to_emails from public.client_report_sends$$, '42501', null,
+  'but not the addresses');
+select throws_ok($$select storage_path from public.client_report_sends$$, '42501', null,
+  'nor the file');
 select throws_ok($$insert into public.client_report_sends (report_id, kind, to_emails, storage_path, sent_by)
   select id, 'manual', '{x@y.test}', 'x', auth.uid() from public.client_reports limit 1$$,
   '42501', null, 'nobody writes sends directly');
