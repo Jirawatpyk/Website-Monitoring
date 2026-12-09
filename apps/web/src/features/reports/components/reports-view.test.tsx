@@ -251,11 +251,50 @@ describe('S20b states on the page', () => {
 });
 
 describe('the sheet with the Monthly switch off', () => {
-  it('a month with no draft promises none', () => {
-    const data = page({ switches: { daily: true, weekly: true, monthly: false, ready: true } });
+  const off = { daily: true, weekly: true, monthly: false, ready: true };
+  // the rows as page-data builds them with the switch off (sendView gets monthlyOn: false)
+  const offRow = (over: Partial<ReportRow>) => {
+    const status = over.status ?? 'draft';
+    return row({
+      ...over,
+      send: sendView({
+        monthKey: status === 'running' ? '2026-11' : '2026-10',
+        running: status === 'running',
+        now: new Date('2026-11-22T06:03:00Z'),
+        delivery: 'am',
+        autoSince: null,
+        draft: status === 'not_drafted' ? null : 'ok',
+        needsRootCause: false,
+        sends: [],
+        canAct: true,
+        contacts: ['ops@eneos.test'],
+        monthlyOn: false,
+      }),
+    });
+  };
+
+  it('a closed month with no draft promises none', () => {
+    const data = page({
+      switches: off,
+      rows: [offRow({ clientId: 'c2', client: 'ENEOS', needsRootCause: false, status: 'not_drafted' })],
+    });
     render(<ReportsView data={data} asOf="Sun 22 Nov 13:03" now="2026-11-22T06:03:00.000Z" canOpen />);
     fireEvent.click(card(/^ENEOS/));
-    // the sheet's own note (the row's Send reason comes from sendView, tested in send-state)
-    expect(screen.getByRole('dialog')).not.toHaveTextContent('Figures worked out now');
+    const sheet = screen.getByRole('dialog');
+    expect(sheet).toHaveTextContent('monthly reports are switched off');
+    expect(sheet).not.toHaveTextContent('within a few minutes');
+  });
+
+  it('the running month promises no draft on the 1st', () => {
+    const data = page({
+      month: '2026-11',
+      switches: off,
+      rows: [offRow({ clientId: 'c2', client: 'ENEOS', needsRootCause: false, status: 'running' })],
+    });
+    render(<ReportsView data={data} asOf="Sun 22 Nov 13:03" now="2026-11-22T06:03:00.000Z" canOpen />);
+    fireEvent.click(card(/^ENEOS/));
+    const sheet = screen.getByRole('dialog');
+    expect(sheet).toHaveTextContent('nothing is stored or sent; monthly reports are switched off');
+    expect(sheet).not.toHaveTextContent(/until the 1 \w+ draft/);
   });
 });
