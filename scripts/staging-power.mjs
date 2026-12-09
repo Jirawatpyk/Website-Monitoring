@@ -59,6 +59,14 @@ export function stepsFor(command) {
   throw new Error(`Unknown command: ${command}`);
 }
 
+/**
+ * Whether the remaining steps still run when this one fails. The VPS can be unreachable (9 Dec 2026:
+ * down for days): staging must still pause — its every-minute crons cost money — and still wake for a
+ * run that doesn't need Bangkok. An unreachable VPS has no agent pinging anything, so skipping its step
+ * breaks no ordering rule. Healthchecks and Vercel failures still stop the run.
+ */
+export const continuesOnFailure = (kind) => kind === 'agent';
+
 function run(file, args) {
   // The Vercel CLI is a .cmd shim on Windows; every argument here is a constant of this file.
   // ssh is a real executable: no shell, so `&&` in its remote command runs on the VPS, not here.
@@ -110,6 +118,7 @@ async function main() {
     process.exit(1);
   }
 
+  const skipped = [];
   for (const [kind, action] of steps) {
     try {
       let out;
@@ -133,8 +142,15 @@ async function main() {
       console.info(`staging:${command} — ${kind} ${action}: ${out}`);
     } catch (err) {
       console.error(`staging:${command} — ${kind} ${action} FAILED: ${err.message}`);
-      process.exit(1);
+      if (!continuesOnFailure(kind)) process.exit(1);
+      skipped.push(`${kind} ${action}`);
     }
+  }
+  if (skipped.length) {
+    console.error(
+      `staging:${command} — done except: ${skipped.join(', ')} (the VPS didn't answer; redo it once it does)`,
+    );
+    process.exit(1);
   }
 }
 
