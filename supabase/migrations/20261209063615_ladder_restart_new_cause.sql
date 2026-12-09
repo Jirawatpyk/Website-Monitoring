@@ -82,8 +82,11 @@ begin
                and n.context ->> 'summary' is not distinct from p_context ->> 'summary'
                and n.status <> 'cancelled' and n.created_at > now() - interval '30 minutes'),
          i.acked_at, i.acked_by, i.escalation_level, i.ladder_restarted_at,
-         (select (s ->> 'delayMin')::int from jsonb_array_elements(i.escalation_plan -> 'steps') s
-          where (s ->> 'level')::int = 1 limit 1)
+         -- The first step after L0 (a PROBLEM policy may have none: then its reminder interval).
+         coalesce(
+           (select (s ->> 'delayMin')::int from jsonb_array_elements(i.escalation_plan -> 'steps') s
+            where (s ->> 'level')::int > 0 order by (s ->> 'level')::int limit 1),
+           (i.escalation_plan ->> 'reminderMin')::int)
     into v_site_id, v_was, v_state, v_severity, v_column, v_expiry_ack, v_acked_at, v_acked_by, v_level,
          v_prev_restart, v_l1_delay
   from public.incidents i
@@ -181,7 +184,13 @@ begin
   v_restart := p_notify and not v_recent_chat and v_severity = 'problem'
                and v_state in ('unacked', 'escalated')
                and (v_prev_restart is null
-                    or p_round_at >= v_prev_restart + make_interval(mins => coalesce(v_l1_delay, 0)));
+                    -- …and only once the current ladder's first step has gone (engine re-review R1, R2:
+                    -- a restart at exactly the due minute, or overnight while Tier 2–3 timers wait).
+                    or (p_round_at >= v_prev_restart + make_interval(mins => coalesce(v_l1_delay, 0))
+                        and (v_level >= 1 or not exists (
+                          select 1 from jsonb_array_elements(
+                            (select escalation_plan -> 'steps' from public.incidents where id = p_incident_id)) s
+                          where (s ->> 'level')::int > 0))));
   if v_restart then
     update public.incidents
       set escalation_level = 0, ladder_restarted_at = p_round_at, state = 'unacked'
@@ -350,7 +359,9 @@ begin
   end if;
   -- S20c (message-checker H1): whoever the new cause @mentioned — the set-aside acker, or on call at
   -- night — was told at the restart, as L0 is: not paged again, and named as the one told / asked.
-  if v_inc.ladder_restarted_at is not null then
+  -- Only on the PROBLEM ladder: after a D-021 raise the DOWN ladder pages the backup for the outage
+  -- whoever heard of the new cause (engine re-review N1).
+  if v_inc.ladder_restarted_at is not null and v_inc.escalation_plan ->> 'severity' = 'problem' then
     select p.id, jsonb_build_object('id', p.id, 'name', p.display_name, 'chatUserId', p.google_chat_user_id)
       into v_restart_mention, v_restart_person
     from public.incident_events e
@@ -537,7 +548,7 @@ begin
     -- S20c: whoever the new cause @mentioned is asked to act too (the set-aside acker, on call at night).
     select (e.payload -> 'mention' ->> 'id')::uuid
     from public.incident_events e
-    where v_inc.ladder_restarted_at is not null
+    where v_inc.ladder_restarted_at is not null and v_inc.escalation_plan ->> 'severity' = 'problem'
       and e.incident_id = p_incident_id and e.type = 'new_cause'
       and coalesce((e.payload ->> 'ladderRestarted')::boolean, false)
       and e.at = v_inc.ladder_restarted_at and e.payload -> 'mention' ->> 'id' is not null
@@ -765,13 +776,20 @@ begin
       and n.dedupe_key = 'new_cause:' || to_char(i.ladder_restarted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
       and n.status = 'queued'
       and n.attempts = (select count(*) from public.notification_attempts a where a.notification_id = n.id))
+    -- …and nobody was told by email either (engine re-review: the L0 / acker email may have gone)…
     and not exists (
       select 1 from public.notifications n
       join public.incidents i on i.id = n.incident_id
-      where n.incident_id = p_incident_id and n.channel = 'google_chat' and n.template = 'problem_again'
+      where n.incident_id = p_incident_id and n.template = 'problem_again'
         and coalesce((n.context ->> 'newCause')::boolean, false)
         and n.dedupe_key = 'new_cause:' || to_char(i.ladder_restarted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
-        and n.status = 'sent');
+        and n.status = 'sent')
+    -- …and nobody acknowledged since, on a PROBLEM incident still waiting (engine re-review N2: an ack
+    -- given after the restart stands).
+    and exists (
+      select 1 from public.incidents i
+      where i.id = p_incident_id and i.acked_at is null and i.state in ('unacked', 'escalated')
+        and i.severity = 'problem');
 
   update public.incidents
     set trigger = case when severity = 'problem' then p_trigger else trigger end,

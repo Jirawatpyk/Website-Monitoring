@@ -7,7 +7,7 @@
 --     a mute (p_notify false), a DOWN incident. (An ack that stands: new_cause.test.sql.)
 begin;
 \ir _helpers.psql
-select plan(50);
+select plan(60);
 
 select tests.clear_sites();
 update public.profiles set is_active = false where role = 'admin';
@@ -224,11 +224,24 @@ set local role service_role;
 select ok(public.engine_cause_back_incident((select id from inc where name = 'r'), null, 'ssl', now() + interval '6 minutes', '{}'),
   'back to the SSL');
 select ok(public.engine_new_cause_incident((select id from inc where name = 'r'), null, 'slow', now() + interval '61 minutes',
-  '{"summary": "slow, p50 5.1 s"}', true), 'slow again an hour later');
+  '{"summary": "slow, p50 5.1 s"}', true), 'slow again an hour later, but L1 hasn''t gone yet (Tier 2–3 night, a slow tick)');
 reset role;
 select is(
-  (select ladder_restarted_at = now() + interval '61 minutes' from public.incidents where id = (select id from inc where name = 'r')),
-  true, 'past L1''s delay it may restart again');
+  (select ladder_restarted_at = now() from public.incidents where id = (select id from inc where name = 'r')),
+  true, 'no restart before the restarted ladder''s L1 went (engine re-review R1, R2)');
+-- L1 of the restarted ladder goes; the cause clears and comes back later.
+update public.incidents set escalation_level = 1, state = 'escalated' where id = (select id from inc where name = 'r');
+update public.notifications set status = 'sent', sent_at = now()
+  where incident_id = (select id from inc where name = 'r') and template = 'problem_again';
+set local role service_role;
+select ok(public.engine_cause_back_incident((select id from inc where name = 'r'), null, 'ssl', now() + interval '62 minutes', '{}'),
+  'back to the SSL');
+select ok(public.engine_new_cause_incident((select id from inc where name = 'r'), null, 'slow', now() + interval '70 minutes',
+  '{"summary": "slow, p50 5.3 s"}', true), 'slow again after L1 went');
+reset role;
+select is(
+  (select ladder_restarted_at = now() + interval '70 minutes' from public.incidents where id = (select id from inc where name = 'r')),
+  true, 'past L1''s delay and with L1 gone it may restart again');
 update public.incidents set state = 'resolved', resolved_at = now() where id = (select id from inc where name = 'r');
 
 -- ── The reply never went: going back to the expiry undoes the restart (Tao, 9 Dec; engine review M2) ─
@@ -260,6 +273,50 @@ select is(
    where incident_id = (select id from inc where name = 'u') and template = 'problem_again' and channel = 'google_chat'),
   'cancelled', 'and the held reply never goes');
 update public.incidents set state = 'resolved', resolved_at = now() where id = (select id from inc where name = 'u');
+
+-- ── After a raise to DOWN, the DOWN ladder pages the backup for the outage (engine re-review N1) ─
+insert into inc values
+  ('w', public.engine_open_incident('00000000-0000-0000-0000-0000000000b1', null, 'ssl', 'problem',
+     now() - interval '2 hours', now() - interval '2 hours', now() - interval '2 hours', '{}', true));
+update public.notifications set status = 'sent', sent_at = now() - interval '2 hours'
+  where incident_id = (select id from inc where name = 'w');
+update public.incidents set state = 'acknowledged', acked_at = now() - interval '30 minutes',
+                            acked_by = (select id from ids where name = 'ploy')
+  where id = (select id from inc where name = 'w');
+set local role service_role;
+select ok(public.engine_new_cause_incident((select id from inc where name = 'w'), null, 'keyword', now(),
+  '{"summary": "Forbidden words"}', true), 'Ploy (backup) acked the SSL; a keyword restarts the ladder, @mentioning her');
+select ok(public.engine_escalate_incident((select id from inc where name = 'w'), now() + interval '1 minute',
+  now() + interval '1 minute', '{}', true), 'the site goes DOWN: raised (D-021)');
+select ok(public.engine_fire_step((select id from inc where name = 'w'), 1::smallint, now() + interval '16 minutes', '{}'),
+  'DOWN L1 at raise + 15');
+reset role;
+select is(
+  (select (payload -> 'notified') ? (select id from ids where name = 'ploy')::text and not payload ? 'l0Person'
+   from public.incident_events where incident_id = (select id from inc where name = 'w') and type = 'step_fired'
+     and payload ->> 'severity' = 'down'),
+  true, 'the backup is paged for the outage; the keyword''s @mention isn''t the DOWN ladder''s L0');
+update public.incidents set state = 'resolved', resolved_at = now() where id = (select id from inc where name = 'w');
+
+-- ── An ack after the restart stands when its unsent reply is cancelled (engine re-review N2) ─
+insert into inc values
+  ('x', public.engine_open_incident('00000000-0000-0000-0000-0000000000b1', null, 'ssl', 'problem',
+     now() - interval '2 hours', now() - interval '2 hours', now() - interval '2 hours', '{}', true));
+update public.incidents set escalation_level = 1, state = 'escalated' where id = (select id from inc where name = 'x');
+set local role service_role;
+select ok(public.engine_new_cause_incident((select id from inc where name = 'x'), null, 'keyword', now(),
+  '{"summary": "Forbidden words"}', true), 'restart; its Chat reply is still queued (retrying)');
+reset role;
+update public.incidents set state = 'acknowledged', acked_at = now(), acked_by = (select id from ids where name = 'arm')
+  where id = (select id from inc where name = 'x');
+set local role service_role;
+select ok(public.engine_cause_back_incident((select id from inc where name = 'x'), null, 'ssl', now() + interval '3 minutes', '{}'),
+  'the keyword clears');
+reset role;
+select is(
+  (select state::text || ' L' || escalation_level from public.incidents where id = (select id from inc where name = 'x')),
+  'acknowledged L0', 'the ack stands: no undo');
+update public.incidents set state = 'resolved', resolved_at = now() where id = (select id from inc where name = 'x');
 
 -- ── A mute, a DOWN incident ──────────────────────────────────────────────
 -- p_notify false (a mute with no alert out yet): the cause switches silently, nothing restarts.

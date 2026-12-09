@@ -592,14 +592,17 @@ export async function loadIncident(
   }
   // S20c (message-checker): the restarted PROBLEM ladder's L0 is whoever its new-cause reply @mentioned
   // (the set-aside acker, or on call at night), as the L1 messages name them.
-  const restartEvent = i.ladder_restarted_at
-    ? events.find(
-        (e) =>
-          e.type === 'new_cause' &&
-          e.payload.ladderRestarted === true &&
-          Date.parse(e.at) === Date.parse(i.ladder_restarted_at!),
-      )
-    : undefined;
+  // Only on the PROBLEM ladder: after a D-021 raise the DOWN ladder's L0 is the owner again (engine N1).
+  const problemLadder = (i.escalation_plan as { severity?: unknown } | null)?.severity === 'problem';
+  const restartEvent =
+    i.ladder_restarted_at && problemLadder
+      ? events.find(
+          (e) =>
+            e.type === 'new_cause' &&
+            e.payload.ladderRestarted === true &&
+            Date.parse(e.at) === Date.parse(i.ladder_restarted_at!),
+        )
+      : undefined;
   const restartMention = (restartEvent?.payload.mention as { id?: unknown } | undefined)?.id;
   const restartL0 = typeof restartMention === 'string' ? restartMention : null;
   if (restartL0) ids.add(restartL0);
