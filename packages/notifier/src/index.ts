@@ -14,6 +14,7 @@ export * from './maintenance-alerts';
 export * from './oncall-alerts';
 export * from './reports';
 export * from './weekly-email';
+export * from './client-report-email';
 export * from './series-alerts';
 export * from './account-alerts';
 export * from './new-cause-alerts';
