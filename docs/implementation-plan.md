@@ -841,11 +841,31 @@ Re-measure after S06 / S06b (the first slices heavy on screens) and adjust if sc
 - **Boards:** none of its own (the Incident board's Escalation card, ChatAlert's ESCALATED / new-cause lines).
 - **Depends on:** S13 (Done). Not on G2: it changes internal escalation only.
 - **Done when:**
-  1. A new migration (the S13 one is never edited) restarts a PROBLEM incident's ladder on a new cause; pgTAP: an SSL incident with a sent L1, acked, then a new cause → `engine_fire_step(L1, ladder_restarted_at + 60 s)` (reworded 9 Dec: the restart has its own column, `incidents.ladder_restarted_at`, because `alerted_at` also drives the card's mute and held-L0 lines — D-067 as amended) gives the backup a fresh step, under a key that doesn't collide with the first.
+  1. A new migration (the S13 one is never edited) restarts a PROBLEM incident's ladder on a new cause; pgTAP: an SSL incident with a sent L1, acked, then a new cause → `engine_fire_step(L1, ladder_restarted_at + 60 min)` (L1's delay) (reworded 9 Dec: the restart has its own column, `incidents.ladder_restarted_at`, because `alerted_at` also drives the card's mute and held-L0 lines — D-067 as amended) gives the backup a fresh step, under a key that doesn't collide with the first.
   2. Table-driven engine tests: a restart on a PROBLEM incident pages L1 again after its delay; a DOWN incident's ladder clock and client-update due time are unchanged.
   3. The Escalation card shows the restarted ladder (the earlier L1 kept in the history), and the Chat / email wording passes message-checker.
   4. D-067 records the restart (amended), with the 18 Nov date.
 - **Review:** engine-reviewer, message-checker, db-reviewer (the migration).
+- **Notes (evidence, 9 Dec 2026):** branch `slice/S20c-ladder-restart`.
+  - **Done-when 1:** `supabase/tests/ladder_restart.test.sql` (61 asserts). An SSL incident whose L1 paged the backup, acked, then a new cause → Unacked, L0, `ladder_restarted_at`. `engine_fire_step(L1, ladder_restarted_at + 60 min)` pages the backup again under `problem:L1:r<restart>`, and the first L1's rows are kept. Also covered:
+    - no restart for the same cause inside 30 min, during a mute (`p_notify` false) or on a DOWN incident;
+    - one restart per L1 delay, and only after the restarted L1 went;
+    - a restart whose reply never went is undone, unless someone acked since;
+    - a relapse comes back Unacked;
+    - after a D-021 raise the DOWN L1 pages the backup;
+    - the audit `before.state` is kept.
+    Migration `20261209063615_ladder_restart_new_cause.sql`.
+  - **Done-when 2:** `packages/engine/src/escalation.test.ts` "a new cause restarts the PROBLEM ladder (S20c, D-067)" — L1 at restart + 60, reminders from the restart, Tier 2 L1 Fri 09:30 after a Thursday 17:30 restart, a DOWN / raised ladder ignores the restart, `ofCurrentLadder`. `clientUpdateDueAt` takes no restart input (DOWN drops only). Runner: `ladder.test.ts` (restart + 42703).
+  - **Done-when 3:** `escalation-card.test.ts` and the component test show the restarted ladder with "Restarted HH:MM on a new cause — earlier steps are in the timeline." and the L0 the new cause told; `new-cause-timeline.test.ts` covers "· escalation restarted from L0" and "· escalation back where it was". message-checker re-check: no High or Medium left, after its H1 / H2 / M3 / M4 and the card L0 were fixed. `render.escalation.test.ts` covers "Problem for: 1 h (new cause 14:02:00 · was SSL expiring)", "Keyword (new cause)" and the acker as L0.
+  - **Done-when 4:** D-067 amended in `docs/decisions.md` (18 Nov decided, 9 Dec rules).
+  - **Staging and /verify (PASS), 9 Dec, INC-0092:**
+    - SSL PROBLEM 15:32:39; L1 15:47:40 to Staging Backup (`problem:L1`); acked 15:49:15;
+    - keyword at 15:50:00 → Unacked, L0, the reply @mentioning the acker, audit acknowledged → unacked, level 1 → 0;
+    - the card's restart line, at 1440 and 390 with no sideways scroll;
+    - L1 again at 16:05:40 to the backup (`problem:L1:r2026-12-09T08:50:00Z`, `l0Person` Tao, Chat + email sent);
+    - back to SSL at 16:10 with the ack given back, not undone (the reply went);
+    - a restart allowed at 16:22 (after the restarted L1, past its delay) and blocked at 16:28 (slow, inside the delay).
+  - **Reviews:** `/code-review high` (1 fixed, 1 later fixed by the engine re-review); engine-reviewer two rounds (H1 → Tao's rule, M1 / M2 / N1 / N2 / L1–L4 fixed); db-reviewer (no High; M relapse fixed, L guard fixed); message-checker two rounds.
 
 ### S21 · Client status page
 

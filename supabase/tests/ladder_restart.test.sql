@@ -7,7 +7,7 @@
 --     a mute (p_notify false), a DOWN incident. (An ack that stands: new_cause.test.sql.)
 begin;
 \ir _helpers.psql
-select plan(60);
+select plan(61);
 
 select tests.clear_sites();
 update public.profiles set is_active = false where role = 'admin';
@@ -272,6 +272,11 @@ select is(
   (select status::text from public.notifications
    where incident_id = (select id from inc where name = 'u') and template = 'problem_again' and channel = 'google_chat'),
   'cancelled', 'and the held reply never goes');
+select is(
+  (select (after ->> 'restart_undone')::boolean and (after ->> 'escalation_level')::int = 1
+          and after ->> 'ladder_restarted_at' is null
+   from public.audit_log where entity_id = (select id from inc where name = 'u') and action = 'incident.cause_back'),
+  true, 'the cause-back audit row records the undo: level 1 again, no restart');
 update public.incidents set state = 'resolved', resolved_at = now() where id = (select id from inc where name = 'u');
 
 -- ── After a raise to DOWN, the DOWN ladder pages the backup for the outage (engine re-review N1) ─
