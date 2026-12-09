@@ -202,9 +202,16 @@ export async function liveFigures(
 }
 
 export interface StoredDraft {
+  id: string;
   clientId: string;
   generatedAt: string;
   storagePath: string;
+  /** S20b: sent at least once, so never reprinted (null before migrate-production adds it). */
+  frozenAt: string | null;
+  /** S20b: the AM note printed on the sent file. */
+  amNote: string | null;
+  /** S20b: the live figures differ from the frozen ones. */
+  figuresChangedAt: string | null;
   /** Null when the stored shape no longer parses. */
   figures: ReportFigures | null;
 }
@@ -222,25 +229,45 @@ export async function loadDeliveries(db: DbClient): Promise<Map<string, 'auto' |
   return new Map(data.map((c) => [c.id, c.report_delivery === 'auto' ? 'auto' : 'am']));
 }
 
+interface DraftRow {
+  id: string;
+  client_id: string;
+  generated_at: string;
+  storage_path: string;
+  figures: unknown;
+  frozen_at?: string | null;
+  am_note?: string | null;
+  figures_changed_at?: string | null;
+}
+
 /** The drafts stored for a month (`client_reports`, D-073 item 11). */
 export async function loadDrafts(
   db: DbClient,
   monthKey: string,
   clientId?: string,
 ): Promise<Map<string, StoredDraft>> {
-  let q = db
-    .from('client_reports')
-    .select('client_id, generated_at, storage_path, figures')
-    .eq('month', `${monthKey}-01`);
-  if (clientId) q = q.eq('client_id', clientId);
-  const rows = must(await q, 'client_reports');
+  const read = (cols: string) => {
+    let q = db.from('client_reports').select(cols).eq('month', `${monthKey}-01`);
+    if (clientId) q = q.eq('client_id', clientId);
+    return q.overrideTypes<DraftRow[], { merge: false }>();
+  };
+  let res = await read(
+    'id, client_id, generated_at, storage_path, figures, frozen_at, am_note, figures_changed_at',
+  );
+  // The deploy runs before `migrate-production` (S20b): without the new columns nothing is frozen yet.
+  if (res.error?.code === '42703') res = await read('id, client_id, generated_at, storage_path, figures');
+  const rows = must(res, 'client_reports');
   return new Map(
     (rows ?? []).map((r) => [
       r.client_id,
       {
+        id: r.id,
         clientId: r.client_id,
         generatedAt: r.generated_at,
         storagePath: r.storage_path,
+        frozenAt: r.frozen_at ?? null,
+        amNote: r.am_note ?? null,
+        figuresChangedAt: r.figures_changed_at ?? null,
         figures: parseFigures(r.figures),
       },
     ]),

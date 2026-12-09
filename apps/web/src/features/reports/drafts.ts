@@ -1,5 +1,5 @@
 import 'server-only';
-import type { DbClient } from '@dxt/db';
+import type { DbClient, Json } from '@dxt/db';
 import { bangkokMonth } from '@dxt/engine';
 import type { ReportFigures } from './figures';
 import { previousMonth, monthKeyOf } from './month';
@@ -22,7 +22,18 @@ export const DRAFTS_FROM_MS = 6 * 3_600_000;
 /** No print starts after this long into a run; the route's limit is 300 s. */
 export const DRAFTS_BUDGET_MS = 240_000;
 
+/** S20's one path per month, still written while the database is a step behind (S20b). */
 export const draftPath = (clientId: string, monthKey: string) => `${clientId}/${monthKey}.pdf`;
+
+/**
+ * S20b (D-083): a file per print, so a sent (frozen) report points at a file no later run rewrites.
+ * The name is the print's epoch milliseconds.
+ */
+export const printPath = (clientId: string, monthKey: string, at: number) =>
+  `${clientId}/${monthKey}/${at}.pdf`;
+
+/** 09:00 on the 1st, Bangkok: the automatic sends start (D-083 item 4). */
+export const AUTO_SEND_FROM_MS = 9 * 3_600_000;
 
 /** JSON with every object's keys sorted, so the stored copy (jsonb reorders keys) compares equal. */
 export function stableJson(v: unknown): string {
@@ -50,6 +61,11 @@ export type DraftsResult = {
   deferred: number;
   /** The "Monthly client report" switch is off (D-083 item 8): no drafts and no automatic sends. */
   off?: true;
+  /** S20b: sent reports left as they are (their figures compared only). */
+  frozen?: number;
+  /** S20b: automatic sends queued this run, and reports held by the root-cause gate. */
+  autoSent?: number;
+  held?: number;
 };
 
 export async function runReportDrafts(
@@ -94,6 +110,20 @@ export async function runReportDrafts(
     const f = figures.get(c.id);
     if (!f) continue;
     const stored = drafts.get(c.id);
+    // A sent report is frozen (D-083 item 6): never reprinted; the page says when its figures moved.
+    if (stored?.frozenAt) {
+      out.frozen = (out.frozen ?? 0) + 1;
+      const changed = !stored.figures || comparable(stored.figures) !== comparable(f);
+      if (changed !== (stored.figuresChangedAt !== null)) {
+        const noted = await db.rpc('note_client_report_change', {
+          p_report_id: stored.id,
+          p_changed: changed,
+        });
+        if (noted.error)
+          console.error(JSON.stringify({ job: 'report-drafts', client: c.id, error: noted.error.message }));
+      }
+      continue;
+    }
     if (stored?.figures && comparable(stored.figures) === comparable(f)) {
       out.unchanged++;
       continue;
@@ -105,23 +135,9 @@ export async function runReportDrafts(
     }
     try {
       const pdf = await render(pdfModel(f));
-      const path = draftPath(c.id, month);
-      const up = await db.storage
-        .from(REPORTS_BUCKET)
-        .upload(path, pdf, { contentType: 'application/pdf', upsert: true });
-      if (up.error) throw new Error(`upload: ${up.error.message}`);
-      const row = await db.from('client_reports').upsert(
-        {
-          client_id: c.id,
-          month: `${month}-01`,
-          figures: f,
-          storage_path: path,
-          generated_at: f.generatedAt,
-        },
-        { onConflict: 'client_id,month' },
-      );
-      if (row.error) throw new Error(`client_reports: ${row.error.message}`);
-      if (stored) out.refreshed++;
+      const saved = await saveDraft(db, c.id, month, f, pdf, clock());
+      if (saved === 'frozen') out.frozen = (out.frozen ?? 0) + 1;
+      else if (stored) out.refreshed++;
       else out.made++;
     } catch (err) {
       // one client's failure never stops the others; the next run (10 min) tries again
@@ -136,5 +152,83 @@ export async function runReportDrafts(
       );
     }
   }
+  // From 09:00 on the 1st (D-083 item 4): each automatic client's report goes once its gate is
+  // clear; SQL decides who is automatic, which months count and the root-cause gate.
+  if (now.getTime() - to.getTime() >= AUTO_SEND_FROM_MS) {
+    for (const d of drafts.values()) {
+      if (d.frozenAt) continue;
+      const sent = await db.rpc('engine_auto_send_client_report', {
+        p_report_id: d.id,
+        p_now: now.toISOString(),
+      });
+      if (sent.error) {
+        // The deploy runs before `migrate-production`: nothing to send yet.
+        if (sent.error.code === 'PGRST202') break;
+        out.ok = false;
+        console.error(JSON.stringify({ job: 'report-drafts', report: d.id, error: sent.error.message }));
+        continue;
+      }
+      if (sent.data === 'queued') out.autoSent = (out.autoSent ?? 0) + 1;
+      if (sent.data === 'held') out.held = (out.held ?? 0) + 1;
+    }
+  }
   return out;
+}
+
+/**
+ * Stores one print: the PDF under its own name, then the row through `save_client_report_draft`,
+ * which never touches a frozen row. The file the row pointed at before is removed (its row moved
+ * off it); a print that lost to a send is removed too. A database a step behind gets S20's write.
+ */
+async function saveDraft(
+  db: DbClient,
+  clientId: string,
+  month: string,
+  f: ReportFigures,
+  pdf: Buffer,
+  at: number,
+): Promise<'saved' | 'frozen'> {
+  const bucket = db.storage.from(REPORTS_BUCKET);
+  const path = printPath(clientId, month, at);
+  const up = await bucket.upload(path, pdf, { contentType: 'application/pdf', upsert: false });
+  if (up.error) throw new Error(`upload: ${up.error.message}`);
+  const row = await db.rpc('save_client_report_draft', {
+    p_client_id: clientId,
+    p_month: `${month}-01`,
+    p_figures: f as unknown as Json,
+    p_path: path,
+    p_generated_at: f.generatedAt,
+  });
+  if (row.error?.code === 'PGRST202') {
+    await bucket.remove([path]);
+    const legacy = draftPath(clientId, month);
+    const old = await bucket.upload(legacy, pdf, { contentType: 'application/pdf', upsert: true });
+    if (old.error) throw new Error(`upload: ${old.error.message}`);
+    const upsert = await db
+      .from('client_reports')
+      .upsert(
+        {
+          client_id: clientId,
+          month: `${month}-01`,
+          figures: f,
+          storage_path: legacy,
+          generated_at: f.generatedAt,
+        },
+        { onConflict: 'client_id,month' },
+      );
+    if (upsert.error) throw new Error(`client_reports: ${upsert.error.message}`);
+    return 'saved';
+  }
+  if (row.error) {
+    await bucket.remove([path]);
+    throw new Error(`save_client_report_draft: ${row.error.message}`);
+  }
+  // null: a send froze the report while this printed — the sent file stays, this one goes.
+  if (row.data === null) {
+    await bucket.remove([path]);
+    return 'frozen';
+  }
+  // Best effort: a file left behind is never read (its row points elsewhere).
+  if (row.data && row.data !== path) await bucket.remove([row.data]);
+  return 'saved';
 }

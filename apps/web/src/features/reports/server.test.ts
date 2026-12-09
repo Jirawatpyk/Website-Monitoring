@@ -74,11 +74,19 @@ function db(extra: Record<string, unknown> = {}) {
     'check_rollups.select': { data: [{ monitor_id: 'm1', checks: 100, p50_ms: 400, p95_ms: 700 }] },
     'rpc.site_stopped_spans': { data: [] },
     'maintenance_windows.select': { data: [] },
+    // S20b: the draft's write, and the automatic send (SQL decides; here nobody is automatic).
+    'rpc.save_client_report_draft': { data: '' },
+    'rpc.engine_auto_send_client_report': { data: 'not_automatic' },
     ...(extra as Record<string, { data?: unknown }>),
   });
 }
 
 const render = vi.fn(async () => Buffer.from('%PDF-fake'));
+
+type Saved = { p_figures: ReportFigures; p_month: string; p_path: string };
+/** The figures and path a run stored (S20b: through save_client_report_draft). */
+const savedOf = (f: { rpcCalls: { name: string; args: unknown }[] }) =>
+  f.rpcCalls.find((c) => c.name === 'save_client_report_draft')?.args as Saved;
 
 describe('month', () => {
   it('Bangkok months, the two offered, labels and the pick', () => {
@@ -120,12 +128,14 @@ describe('runReportDrafts (D-073 item 13)', () => {
     const r = await runReportDrafts(f.db, NOW, render);
     expect(r).toMatchObject({ ok: true, month: '2026-10', clients: 1, made: 1, failed: 0 });
     expect(f.storageCalls[0]).toMatchObject({ bucket: 'client-reports', method: 'upload' });
-    expect(f.storageCalls[0]!.args[0]).toBe(`${CLIENT}/2026-10.pdf`);
-    const up = f.calls.find((c) => c.table === 'client_reports' && c.op === 'upsert')!;
-    const row = up.values as { figures: ReportFigures; month: string; storage_path: string };
-    expect(row.month).toBe('2026-10-01');
-    expect(row.figures.downMinutes).toBe(11);
-    expect(row.figures.sites.map((s) => s.name)).toEqual(['BA China', 'BA Taiwan']); // the Draft site is left out
+    // a file per print (S20b): <client>/<YYYY-MM>/<epoch ms>.pdf, never overwritten
+    expect(f.storageCalls[0]!.args[0]).toMatch(new RegExp(`^${CLIENT}/2026-10/\\d+\\.pdf$`));
+    expect(f.storageCalls[0]!.args[2]).toMatchObject({ upsert: false });
+    const row = savedOf(f);
+    expect(row.p_month).toBe('2026-10-01');
+    expect(row.p_path).toBe(f.storageCalls[0]!.args[0]);
+    expect(row.p_figures.downMinutes).toBe(11);
+    expect(row.p_figures.sites.map((s) => s.name)).toEqual(['BA China', 'BA Taiwan']); // the Draft site is left out
   });
 
   it('never carries the preventive action into the client report (internal, D-077)', async () => {
@@ -135,18 +145,18 @@ describe('runReportDrafts (D-073 item 13)', () => {
       },
     });
     await runReportDrafts(f.db, NOW, render);
-    const up = f.calls.find((c) => c.table === 'client_reports' && c.op === 'upsert')!;
-    expect(JSON.stringify(up.values)).not.toContain('INTERNAL-ONLY');
-    expect(JSON.stringify(up.values)).toContain('Hosting fault'); // the root cause does go in
+    expect(JSON.stringify(savedOf(f))).not.toContain('INTERNAL-ONLY');
+    expect(JSON.stringify(savedOf(f))).toContain('Hosting fault'); // the root cause does go in
   });
 
   it('leaves an unchanged draft alone and refreshes a changed one', async () => {
     const first = db();
     await runReportDrafts(first.db, NOW, render);
-    const stored = (first.calls.find((c) => c.op === 'upsert')!.values as { figures: ReportFigures }).figures;
+    const stored = savedOf(first).p_figures;
     const row = (figures: unknown) => ({
       data: [
         {
+          id: 'r1',
           client_id: CLIENT,
           generated_at: NOW.toISOString(),
           storage_path: `${CLIENT}/2026-10.pdf`,
@@ -170,8 +180,10 @@ describe('runReportDrafts (D-073 item 13)', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const f = db({ 'storage.upload': { error: { message: 'full' } } });
     expect(await runReportDrafts(f.db, NOW, render)).toMatchObject({ ok: false, failed: 1 });
-    const g = db({ 'client_reports.upsert': { error: { message: 'denied' } } });
+    const g = db({ 'rpc.save_client_report_draft': { error: { message: 'denied' } } });
     expect(await runReportDrafts(g.db, NOW, render)).toMatchObject({ ok: false, failed: 1 });
+    // the print that couldn't be stored is removed
+    expect(g.storageCalls.map((c) => c.method)).toEqual(['upload', 'remove']);
     error.mockRestore();
   });
 
@@ -182,6 +194,84 @@ describe('runReportDrafts (D-073 item 13)', () => {
     const r = await runReportDrafts(f.db, NOW, render, clock);
     expect(r).toMatchObject({ ok: true, made: 0, deferred: 1 });
     expect(f.storageCalls).toHaveLength(0);
+  });
+
+  it('a sent report is frozen: never reprinted; changed figures are noted once (S20b, D-083 item 6)', async () => {
+    const first = db();
+    await runReportDrafts(first.db, NOW, render);
+    const stored = savedOf(first).p_figures;
+    const frozen = (figures: unknown, changedAt: string | null) => ({
+      'client_reports.select': {
+        data: [
+          {
+            id: 'r1',
+            client_id: CLIENT,
+            generated_at: NOW.toISOString(),
+            storage_path: 'x',
+            figures,
+            frozen_at: NOW.toISOString(),
+            am_note: null,
+            figures_changed_at: changedAt,
+          },
+        ],
+      },
+      'rpc.note_client_report_change': { data: null },
+    });
+    const moved = db(frozen({ ...stored, downMinutes: 99 }, null));
+    expect(await runReportDrafts(moved.db, NOW, render)).toMatchObject({ frozen: 1, refreshed: 0, made: 0 });
+    expect(moved.storageCalls).toHaveLength(0);
+    expect(moved.rpcCalls.find((c) => c.name === 'note_client_report_change')?.args).toEqual({
+      p_report_id: 'r1',
+      p_changed: true,
+    });
+    // noted already: no second call; back to the same figures: cleared
+    const again = db(frozen({ ...stored, downMinutes: 99 }, NOW.toISOString()));
+    await runReportDrafts(again.db, NOW, render);
+    expect(again.rpcCalls.some((c) => c.name === 'note_client_report_change')).toBe(false);
+    const back = db(frozen({ ...stored, generatedAt: '2026-11-02T00:00:00.000Z' }, NOW.toISOString()));
+    await runReportDrafts(back.db, NOW, render);
+    expect(back.rpcCalls.find((c) => c.name === 'note_client_report_change')?.args).toMatchObject({ p_changed: false });
+  });
+
+  it('a print that lost to a send is removed; the old file of a refreshed draft too', async () => {
+    const lost = db({ 'rpc.save_client_report_draft': { data: null } });
+    expect(await runReportDrafts(lost.db, NOW, render)).toMatchObject({ frozen: 1, made: 0 });
+    expect(lost.storageCalls.map((c) => c.method)).toEqual(['upload', 'remove']);
+    const refreshed = db({ 'rpc.save_client_report_draft': { data: `${CLIENT}/2026-10.pdf` } });
+    await runReportDrafts(refreshed.db, NOW, render);
+    expect(refreshed.storageCalls[1]).toMatchObject({ method: 'remove', args: [[`${CLIENT}/2026-10.pdf`]] });
+  });
+
+  it('a database a step behind (PGRST202) gets S20’s one-path write', async () => {
+    const f = db({ 'rpc.save_client_report_draft': { error: { code: 'PGRST202', message: 'x' } } });
+    expect(await runReportDrafts(f.db, NOW, render)).toMatchObject({ made: 1, failed: 0 });
+    expect(f.storageCalls.map((c) => [c.method, c.args[0]])).toEqual([
+      ['upload', expect.stringMatching(/\/2026-10\/\d+\.pdf$/)],
+      ['remove', [expect.stringMatching(/\/2026-10\/\d+\.pdf$/)]],
+      ['upload', `${CLIENT}/2026-10.pdf`],
+    ]);
+    expect(f.calls.find((c) => c.table === 'client_reports' && c.op === 'upsert')).toBeDefined();
+  });
+
+  it('from 09:00 on the 1st it tries the automatic send of each unsent report (D-083 item 4)', async () => {
+    const draft = {
+      'client_reports.select': {
+        data: [{ id: 'r1', client_id: CLIENT, generated_at: NOW.toISOString(), storage_path: 'x', figures: null }],
+      },
+    };
+    const early = db(draft);
+    await runReportDrafts(early.db, new Date('2026-11-01T01:59:00Z'), render); // 08:59 Bangkok
+    expect(early.rpcCalls.some((c) => c.name === 'engine_auto_send_client_report')).toBe(false);
+
+    const queued = db({ ...draft, 'rpc.engine_auto_send_client_report': { data: 'queued' } });
+    const at = new Date('2026-11-01T02:00:00Z'); // 09:00 Bangkok
+    expect(await runReportDrafts(queued.db, at, render)).toMatchObject({ autoSent: 1 });
+    expect(queued.rpcCalls.find((c) => c.name === 'engine_auto_send_client_report')?.args).toEqual({
+      p_report_id: 'r1',
+      p_now: at.toISOString(),
+    });
+    const held = db({ ...draft, 'rpc.engine_auto_send_client_report': { data: 'held' } });
+    expect(await runReportDrafts(held.db, at, render)).toMatchObject({ held: 1 });
   });
 
   it('a failed read throws (the cron reports it)', async () => {
@@ -212,10 +302,10 @@ describe('loadReportsPage', () => {
   it('a stored draft is what the page shows; an unreadable one falls back to now', async () => {
     const first = db();
     await runReportDrafts(first.db, NOW, render);
-    const stored = (first.calls.find((c) => c.op === 'upsert')!.values as { figures: ReportFigures }).figures;
+    const stored = savedOf(first).p_figures;
     const row = (figures: unknown) => ({
       'client_reports.select': {
-        data: [{ client_id: CLIENT, generated_at: NOW.toISOString(), storage_path: 'x', figures }],
+        data: [{ id: 'r1', client_id: CLIENT, generated_at: NOW.toISOString(), storage_path: 'x', figures }],
       },
     });
     const draft = await loadReportsPage(db(row({ ...stored, downMinutes: 42 })).db, '2026-10', NOW);
@@ -268,7 +358,7 @@ describe('GET /api/reports/[clientId]/[month]', () => {
   it('a closed month serves the stored file, only its own path, privately', async () => {
     const first = db();
     await runReportDrafts(first.db, NOW, render);
-    const stored = (first.calls.find((c) => c.op === 'upsert')!.values as { figures: ReportFigures }).figures;
+    const stored = savedOf(first).p_figures;
     const user = db({
       'client_reports.select': {
         data: [
