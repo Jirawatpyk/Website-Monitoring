@@ -76,6 +76,8 @@ export const SEND_WORDS = {
   rootCause: 'Can’t send: an incident still needs a root cause.',
   sending: 'It is being sent now.',
   noDraft: 'No draft yet — it is made on its own within a few minutes.',
+  monthlyOff: 'No draft — monthly reports are switched off (Scheduled reports below).',
+  unreadable: 'Report contacts couldn’t be read — reload the page.',
   remaking: 'The draft is being made again — try again in a few minutes.',
 } as const;
 
@@ -118,18 +120,24 @@ export function sendView(i: SendInput): SendView {
   const reason = !i.canAct
     ? SEND_WORDS.notYours
     : i.running
-      ? `Month still running — the report drafts on ${firstAfter(i.monthKey)}.`
+      ? i.monthlyOn === false
+        ? 'Month still running — monthly reports are switched off.'
+        : `Month still running — the report drafts on ${firstAfter(i.monthKey)}.`
       : !i.draft
-        ? SEND_WORDS.noDraft
+        ? i.monthlyOn === false
+          ? SEND_WORDS.monthlyOff
+          : SEND_WORDS.noDraft
         : i.draft === 'unreadable'
           ? SEND_WORDS.remaking
           : pending
             ? SEND_WORDS.sending
             : i.needsRootCause
               ? SEND_WORDS.rootCause
-              : i.contacts && i.contacts.length === 0
-                ? SEND_WORDS.noContacts
-                : null;
+              : i.contacts === null
+                ? SEND_WORDS.unreadable
+                : i.contacts.length === 0
+                  ? SEND_WORDS.noContacts
+                  : null;
 
   return {
     pill,

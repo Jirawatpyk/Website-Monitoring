@@ -138,7 +138,7 @@ Decisions that settle a conflict between the PRD and the design spec, a conflict
 8. **Switches** (Daily digest, Weekly summary, Monthly client report):
    - They sit on the Reports page, as the boards draw them. An Admin toggles them; other roles see them disabled, with "Only an Admin can change this."
    - Each takes effect at once, with one audit row.
-   - Monthly off stops the drafts and the automatic sends; a manual Send of an existing draft still works.
+   - Monthly off stops new drafts and the automatic sends; a draft already made still follows its figures until sent, so a manual Send of it works once its root causes are in. The page says the switch is off where it would promise a draft.
    - The Weekly copy follows D-081 (one email To the added people, Cc the CEO), not the board's Space text.
 9. **Settled by Claude (Tao may veto):**
    - On desktop a disabled Send also shows its reason as text under the row's buttons, not only in a tooltip (§14.16; §42 item 6).
@@ -146,7 +146,7 @@ Decisions that settle a conflict between the PRD and the design spec, a conflict
    - A manual send's pill reads "Sent by <name> <day>".
    - The Daily digest switch's note reads "Next today / tomorrow 09:00 · switching off takes effect now" instead of the board's "Last sent today 09:00": the sent time lives in `reports` (Admin-read), and the next run is what every role can be told. The board's "Overall X/17" sample count isn't printed.
    - The client report contacts are edited in a dialog from a pencil on each Clients row (from md, Admins), with one address per line; the Organisation board draws the column read-only.
-   - A reason every row shares (the running month, someone who sends no client's report) is said once under the table; a row's own reason stays under its buttons.
+   - A reason every row shares (the running month, someone who sends no client's report) is said once under the table; a row's own reason stays under its buttons. In the running month that reason comes before "needs a root cause" (the badge still shows), where MReports draws the root-cause one.
    - The pills take AURA's tone icon (StatusPill has no `icon` prop, as D-073 item 15): the words carry the state.
    - No "See a sample report" link on the Monthly card: there is no sample PDF to show, and a hard-coded one is sample data.
    - The PDF's AM note is signed by the person who sent it (an Admin may send), not always the client's AM.

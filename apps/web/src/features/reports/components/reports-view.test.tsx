@@ -216,3 +216,36 @@ describe('Scheduled reports (S20b, D-083 item 8)', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('S20b states on the page', () => {
+  it('Monthly off: the meta says so; a changed-figures note shows once, on the row and in the card’s name', () => {
+    const changed = 'Figures changed after it was sent on 1 Nov — the client has the copy sent then.';
+    const data = page({
+      switches: { daily: true, weekly: true, monthly: false, ready: true },
+      rows: [row({ changedNote: changed })],
+    });
+    render(<ReportsView data={data} asOf="Sun 22 Nov 13:03" now="2026-11-22T06:03:00.000Z" canOpen />);
+    expect(
+      screen.getByText(/monthly reports are switched off \(Scheduled reports below\)/),
+    ).toBeInTheDocument();
+    expect(card(new RegExp(changed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument();
+    fireEvent.click(card(/^Bangkok Airways/));
+    expect(within(screen.getByRole('dialog')).getAllByText(changed)).toHaveLength(1);
+  });
+
+  it('the confirm opened from the table returns focus to the row’s Send on Cancel', async () => {
+    const data = page({ rows: [row({ needsRootCause: false })] });
+    render(
+      <ReportsView data={data} asOf="Sun 22 Nov 13:03" now="2026-11-22T06:03:00.000Z" canOpen sender="Tao" />,
+    );
+    const send = screen.getByRole('button', { name: /^Send — Bangkok Airways/ });
+    send.focus();
+    fireEvent.click(send);
+    const confirm = await screen.findByRole('dialog', { name: /Send the October 2026 report/ });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(send).toHaveFocus();
+  });
+});

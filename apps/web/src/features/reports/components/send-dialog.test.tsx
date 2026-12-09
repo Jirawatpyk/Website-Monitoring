@@ -146,3 +146,21 @@ describe('SendDialog (S20b, D-083)', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+describe('SendDialog after a failed send with a note', () => {
+  it('shows the note already printed, and asks for none', () => {
+    render(
+      <SendDialog
+        open
+        row={{ ...row(), amNote: 'ขอบคุณครับ' }}
+        month="2026-08"
+        sender="Tao"
+        fromAddress="reports@"
+        onClose={vi.fn()}
+      />,
+    );
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Note already printed on the PDF: “ขอบคุณครับ”');
+    expect(within(dialog).queryByLabelText(/Note from your account manager/)).toBeNull();
+  });
+});

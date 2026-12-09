@@ -80,19 +80,9 @@ export async function runReportDrafts(
   if (now.getTime() - to.getTime() < DRAFTS_FROM_MS) {
     return { ok: true, month, clients: 0, made: 0, refreshed: 0, unchanged: 0, failed: 0, deferred: 0 };
   }
-  if (!(await loadScheduledReports(db)).monthly) {
-    return {
-      ok: true,
-      month,
-      clients: 0,
-      made: 0,
-      refreshed: 0,
-      unchanged: 0,
-      failed: 0,
-      deferred: 0,
-      off: true,
-    };
-  }
+  // The switch off (D-083 item 8): no new drafts and no automatic sends; a draft already made still
+  // follows its figures, so the AM can send it by hand once its root causes are in.
+  const monthlyOn = (await loadScheduledReports(db)).monthly;
   const clients = await loadReportClients(db, to);
   const [figures, drafts] = await Promise.all([liveFigures(db, month, now, clients), loadDrafts(db, month)]);
   const out: DraftsResult = {
@@ -104,6 +94,7 @@ export async function runReportDrafts(
     unchanged: 0,
     failed: 0,
     deferred: 0,
+    ...(monthlyOn ? {} : { off: true as const }),
   };
   const started = clock();
   // Clients whose changed figures weren't stored this run: their old draft must not go out (db review M3).
@@ -128,6 +119,7 @@ export async function runReportDrafts(
       }
       continue;
     }
+    if (!monthlyOn && !stored) continue;
     if (stored?.figures && comparable(stored.figures) === comparable(f)) {
       out.unchanged++;
       confirmed.add(c.id);
@@ -162,7 +154,7 @@ export async function runReportDrafts(
   }
   // From 09:00 on the 1st (D-083 item 4): each automatic client's report goes once its gate is
   // clear; SQL decides who is automatic, which months count and the root-cause gate.
-  if (now.getTime() - to.getTime() >= AUTO_SEND_FROM_MS) {
+  if (monthlyOn && now.getTime() - to.getTime() >= AUTO_SEND_FROM_MS) {
     for (const d of drafts.values()) {
       if (d.frozenAt || stale.has(d.clientId) || !confirmed.has(d.clientId)) continue;
       const sent = await db.rpc('engine_auto_send_client_report', {

@@ -162,6 +162,7 @@ export function ReportsView({
   const shown = sheet ?? last;
   const cards = useRef(new Map<string, HTMLButtonElement>());
   const [sending, setSending] = useState<ReportRow | null>(null);
+  const [sendIsOpen, setSendIsOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(0);
   // focus goes back to the card the sheet came from once the confirm closes (below xl)
   const sendFrom = useRef<string | null>(null);
@@ -170,6 +171,7 @@ export function ReportsView({
     setSheet(null);
     setSendOpen((n) => n + 1);
     setSending(r);
+    setSendIsOpen(true);
   };
   const known = data.rows.filter((r) => r.delivery !== null);
   // the Monthly switch off: nothing goes by itself (D-083 item 8)
@@ -217,10 +219,10 @@ export function ReportsView({
     focusCard.current = null;
   }, [sheet]);
   useEffect(() => {
-    if (sending || !sendFrom.current) return;
+    if (sendIsOpen || !sendFrom.current) return;
     cards.current.get(sendFrom.current)?.focus();
     sendFrom.current = null;
-  }, [sending]);
+  }, [sendIsOpen]);
   const closeSheet = () => {
     focusCard.current = sheet?.clientId ?? null;
     setSheet(null);
@@ -236,8 +238,9 @@ export function ReportsView({
           <>
             <span className="block">{`Figures as of ${asOf} (UTC+7)`}</span>
             <span className="block">
-              Monthly PDF per client in DxT branding, drafted on the 1st at 06:00 and refreshed when its
-              figures change.
+              {data.switches.monthly
+                ? 'Monthly PDF per client in DxT branding, drafted on the 1st at 06:00 and refreshed when its figures change.'
+                : 'Monthly PDF per client in DxT branding — monthly reports are switched off (Scheduled reports below).'}
               {delivery && <span className="max-md:hidden">{` ${delivery}`}</span>}
             </span>
           </>
@@ -417,7 +420,7 @@ export function ReportsView({
                       else cards.current.delete(r.clientId);
                     }}
                     onClick={() => setSheet(r)}
-                    aria-label={`${r.client}${r.tier1 ? ', Tier 1' : ''}, uptime ${r.uptime}, down ${r.down}, ${incidentsShort(r.incidents)}, report ${(r.send.pill ?? STATUS[r.status]).words}${r.needsRootCause ? ', needs root cause' : ''}. Show details`}
+                    aria-label={`${r.client}${r.tier1 ? ', Tier 1' : ''}, uptime ${r.uptime}, down ${r.down}, ${incidentsShort(r.incidents)}, report ${(r.send.pill ?? STATUS[r.status]).words}${r.needsRootCause ? ', needs root cause' : ''}${r.changedNote ? `, ${r.changedNote}` : ''}. Show details`}
                     className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-aura-lg border border-border-default bg-bg-surface py-3 pr-2.5 pl-3.5 text-left text-fg-primary hover:bg-bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                   >
                     <span className="flex min-w-0 grow flex-col gap-1.5">
@@ -461,12 +464,12 @@ export function ReportsView({
       {sending && (
         <SendDialog
           key={sendOpen}
-          open={sending !== null}
+          open={sendIsOpen}
           row={sending}
           month={data.month}
           sender={sender}
           fromAddress={fromAddress}
-          onClose={() => setSending(null)}
+          onClose={() => setSendIsOpen(false)}
         />
       )}
 
@@ -495,7 +498,6 @@ export function ReportsView({
             {(!shown.send.pill || shown.status === 'running') && statusNote(shown.status, data.month) && (
               <p className="m-0 text-sm text-fg-secondary">{statusNote(shown.status, data.month)}</p>
             )}
-            {shown.changedNote && <p className="m-0 text-sm text-fg-secondary">{shown.changedNote}</p>}
             <dl className="m-0 flex flex-col text-sm">
               {[
                 ['Uptime', shown.uptime],

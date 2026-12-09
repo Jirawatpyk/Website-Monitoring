@@ -121,7 +121,7 @@ export function SendDialog({
       }
     >
       <div className="flex flex-col gap-3.5">
-        <dl className="m-0 flex flex-col text-sm">
+        <dl className="m-0 flex flex-col rounded-aura-md border border-border-default px-3 py-1 text-sm md:px-3.5">
           {facts.map(([k, v]) => (
             <div
               key={k}

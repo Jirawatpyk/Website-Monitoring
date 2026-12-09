@@ -110,12 +110,34 @@ describe('runReportDrafts (D-073 item 13)', () => {
     expect(f.calls).toHaveLength(0);
   });
 
-  it('makes nothing while the Monthly client report switch is off (S20b, D-083 item 8)', async () => {
+  it('the Monthly switch off: no new draft and no automatic send (S20b, D-083 item 8)', async () => {
     const f = db({ 'organisation_settings.select': { data: { client_reports_on: false } } });
     const r = await runReportDrafts(f.db, NOW, render);
-    expect(r).toMatchObject({ ok: true, month: '2026-10', clients: 0, made: 0, off: true });
+    expect(r).toMatchObject({ ok: true, month: '2026-10', made: 0, off: true });
     expect(f.storageCalls).toHaveLength(0);
-    expect(f.calls.filter((c) => c.table !== 'organisation_settings')).toHaveLength(0);
+    expect(f.rpcCalls.some((c) => c.name === 'engine_auto_send_client_report')).toBe(false);
+  });
+
+  it('…but a draft already made still follows its figures, so the AM can send it once fixed', async () => {
+    const first = db();
+    await runReportDrafts(first.db, NOW, render);
+    const stored = savedOf(first).p_figures;
+    const off = db({
+      'organisation_settings.select': { data: { client_reports_on: false } },
+      'client_reports.select': {
+        data: [
+          {
+            id: 'r1',
+            client_id: CLIENT,
+            generated_at: NOW.toISOString(),
+            storage_path: 'x',
+            figures: { ...stored, downMinutes: 99 },
+          },
+        ],
+      },
+    });
+    expect(await runReportDrafts(off.db, NOW, render)).toMatchObject({ refreshed: 1, off: true });
+    expect(off.rpcCalls.some((c) => c.name === 'engine_auto_send_client_report')).toBe(false);
   });
 
   it('a switch it can’t read counts as on', async () => {

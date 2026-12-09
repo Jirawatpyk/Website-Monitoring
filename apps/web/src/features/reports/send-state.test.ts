@@ -161,3 +161,21 @@ describe('the Reports sent tile', () => {
     });
   });
 });
+
+describe('the Monthly switch off (D-083 item 8)', () => {
+  it('nothing goes by itself, and the words say the switch is off', () => {
+    const auto = { ...BASE, delivery: 'auto' as const, monthlyOn: false };
+    const v = sendView(auto);
+    expect(v.automatic).toBe(false);
+    expect(v.pill?.words).toBe('Draft, AM sends');
+    expect(sendView({ ...auto, monthKey: '2026-09', running: true }).pill?.words).toBe('Month running');
+    expect(sendView({ ...auto, monthKey: '2026-09', running: true }).reason).toBe(
+      'Month still running — monthly reports are switched off.',
+    );
+    expect(sendView({ ...auto, draft: null }).reason).toBe(SEND_WORDS.monthlyOff);
+  });
+
+  it('contacts it can’t read: Send waits with a reason', () => {
+    expect(sendView({ ...BASE, contacts: null }).reason).toBe(SEND_WORDS.unreadable);
+  });
+});

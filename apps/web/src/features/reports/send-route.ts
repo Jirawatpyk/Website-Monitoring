@@ -9,6 +9,7 @@ import { dispatchNotifications } from '@/server/notifier/dispatch';
 import { notifierDeps } from '@/server/notifier/deps';
 import { REPORTS_BUCKET } from './drafts';
 import { reportMonthSchema } from './month';
+import { SEND_WORDS } from './send-state';
 import { takePreview } from './pdf-route';
 import { renderReportPdf } from './pdf/render';
 import { loadDrafts } from './queries';
@@ -101,7 +102,7 @@ export function reportSendHandler(deps: SendRouteDeps = {}) {
         return refuse('Only an Admin or the client’s AM can send its report.', 403);
     }
     const draft = (await loadDrafts(db, month, clientId)).get(clientId);
-    if (!draft?.figures) return refuse('No draft yet — it is made on the 1st at 06:00.', 404);
+    if (!draft?.figures) return refuse(SEND_WORDS.noDraft, 404);
     // The draft the person looked at must be the one sent (db review M4); a frozen one can't move.
     if (
       kind === 'manual' &&
