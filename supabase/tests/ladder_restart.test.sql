@@ -1,0 +1,184 @@
+-- S20c (D-067 as amended 9 Dec 2026): a new cause restarts the PROBLEM ladder from L0.
+--   · an SSL incident whose L1 paged the backup and was acknowledged takes a keyword as its new cause →
+--     Unacked at L0, `ladder_restarted_at` set, the queued ladder set aside;
+--   · `engine_fire_step(L1, restart + 60 s)` pages the backup again under a key of its own, the first
+--     L1's rows untouched; a level due before the restart is refused;
+--   · an unacknowledged SSL incident restarts too; no restart for: the same cause again inside 30 min,
+--     a mute (p_notify false), a DOWN incident. (An ack that stands: new_cause.test.sql.)
+begin;
+\ir _helpers.psql
+select plan(27);
+
+select tests.clear_sites();
+update public.profiles set is_active = false where role = 'admin';
+create temp table ids (name text primary key, id uuid) on commit drop;
+grant select on ids to anon, authenticated, service_role;
+insert into ids values
+  ('tao',  tests.create_user('tao@pgtap.test', 'admin')),
+  ('arm',  tests.create_user('arm@pgtap.test', 'responder')),
+  ('ploy', tests.create_user('ploy@pgtap.test', 'responder'));
+update public.profiles set google_chat_user_id = '100000000000000000001' where id = (select id from ids where name = 'arm');
+update public.profiles set google_chat_user_id = '100000000000000000002' where id = (select id from ids where name = 'ploy');
+
+insert into public.clients (id, name) values ('00000000-0000-0000-0000-0000000000c1', 'Client A');
+-- P (Tier 1, so no response hours): Arm owns, Ploy backs up. D: the same, for the DOWN case.
+insert into public.sites (id, client_id, name, tier, primary_owner_id, backup_owner_id) values
+  ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000c1', 'Site P', 1,
+   (select id from ids where name = 'arm'), (select id from ids where name = 'ploy')),
+  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000c1', 'Site D', 1,
+   (select id from ids where name = 'arm'), (select id from ids where name = 'ploy'));
+
+create temp table inc (name text primary key, id uuid) on commit drop;
+grant select on inc to anon, authenticated, service_role;
+insert into inc values
+  ('p', public.engine_open_incident('00000000-0000-0000-0000-0000000000a1', null, 'ssl', 'problem',
+     now() - interval '2 hours', now() - interval '2 hours', now() - interval '2 hours', '{}', true));
+-- The first card went (the thread is live).
+update public.notifications set status = 'sent', sent_at = now() - interval '2 hours'
+  where incident_id = (select id from inc where name = 'p') and channel = 'google_chat';
+
+-- ── The first ladder: L1 pages the backup, then the SSL is acknowledged ─────
+select ok(public.engine_fire_step((select id from inc where name = 'p'), 1::smallint, now() - interval '1 hour', '{}'),
+  'L1 fires for the SSL expiry');
+select is(
+  (select payload -> 'notified' = to_jsonb(array[(select id from ids where name = 'ploy')])
+          and payload ->> 'restart' is null
+   from public.incident_events where incident_id = (select id from inc where name = 'p') and type = 'step_fired'),
+  true, 'the backup was paged; the step belongs to the first ladder (no restart)');
+select is(
+  (select dedupe_key from public.notifications
+   where incident_id = (select id from inc where name = 'p') and template = 'step_fired' and channel = 'email'),
+  'problem:L1', 'the first L1 keeps the plain key');
+
+-- The L1 went out an hour ago (a queued one would be set aside by the restart).
+update public.notifications set status = 'sent', sent_at = now() - interval '1 hour'
+  where incident_id = (select id from inc where name = 'p') and template = 'step_fired';
+update public.incidents set state = 'acknowledged', acked_at = now() - interval '30 minutes',
+                            acked_by = (select id from ids where name = 'arm')
+  where id = (select id from inc where name = 'p');
+select is((select acked_cause::text from public.incidents where id = (select id from inc where name = 'p')), 'ssl',
+  'the ack is for the SSL expiry');
+-- A reminder still queued for the SSL (it would read the old ladder).
+insert into public.notifications (incident_id, channel, template, thread_key, context, dedupe_key)
+  values ((select id from inc where name = 'p'), 'google_chat', 'reminder', (select id from inc where name = 'p')::text,
+          '{}', 'problem:old-reminder');
+
+-- ── The new cause restarts the ladder ────────────────────────────────────
+set local role service_role;
+select ok(
+  public.engine_new_cause_incident((select id from inc where name = 'p'), null, 'keyword', now(),
+    '{"cause": "Found “บาคาร่า” on / (as Googlebot)", "summary": "Forbidden words"}', true),
+  'a keyword is the new cause');
+reset role;
+select is(
+  (select state::text || ' L' || escalation_level || ' ' || (ladder_restarted_at = now())::text
+   from public.incidents where id = (select id from inc where name = 'p')),
+  'unacked L0 true', 'Unacked at L0, restarted at the round');
+select is(
+  (select (payload ->> 'ladderRestarted')::boolean and (payload ->> 'fromLevel')::int = 1
+   from public.incident_events where incident_id = (select id from inc where name = 'p') and type = 'new_cause'),
+  true, 'the timeline row says the ladder restarted, and from L1');
+select is(
+  (select (before ->> 'escalation_level')::int || ' → ' || (after ->> 'escalation_level')::int
+   from public.audit_log where entity_id = (select id from inc where name = 'p') and action = 'incident.new_cause'),
+  '1 → 0', 'the audit row records the level going back to 0');
+select is(
+  (select status::text from public.notifications where dedupe_key = 'problem:old-reminder'),
+  'cancelled', 'a reminder queued for the old cause is set aside');
+
+-- ── L1 again, after its delay from the restart ───────────────────────────
+select ok(not public.engine_fire_step((select id from inc where name = 'p'), 1::smallint, now() - interval '1 second', '{}'),
+  'a level due before the restart is refused (a run that read the old clock)');
+select ok(public.engine_fire_step((select id from inc where name = 'p'), 1::smallint, now() + interval '60 seconds', '{}'),
+  'L1 fires again on the restarted ladder');
+select is(
+  (select count(*)::int from public.incident_events
+   where incident_id = (select id from inc where name = 'p') and type = 'step_fired'
+     and payload -> 'notified' = to_jsonb(array[(select id from ids where name = 'ploy')])),
+  2, 'the backup is paged again — the first L1 told them about another cause');
+select is(
+  (select (payload ->> 'restart')::timestamptz = now()
+   from public.incident_events where incident_id = (select id from inc where name = 'p') and type = 'step_fired'
+   order by at desc, (payload ->> 'restart') nulls last limit 1),
+  true, 'the new step names the ladder it belongs to');
+select is(
+  (select array_agg(dedupe_key order by dedupe_key) from public.notifications
+   where incident_id = (select id from inc where name = 'p') and template = 'step_fired' and channel = 'email'
+     and user_id = (select id from ids where name = 'ploy') and status <> 'cancelled'),
+  array['problem:L1', 'problem:L1:r' || to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')],
+  'the second L1 email has a key of its own; the first is kept');
+select is(
+  (select count(*)::int from public.notifications
+   where incident_id = (select id from inc where name = 'p') and template = 'step_fired' and channel = 'google_chat'
+     and status <> 'cancelled'),
+  2, 'and a second Chat reply');
+select is((select state::text || ' L' || escalation_level from public.incidents where id = (select id from inc where name = 'p')),
+  'escalated L1', 'Escalated again once L1 paged someone');
+select ok(not public.engine_fire_step((select id from inc where name = 'p'), 1::smallint, now() + interval '61 seconds', '{}'),
+  'still once per level');
+select ok(not public.engine_remind((select id from inc where name = 'p'), now() - interval '1 second', '{}'),
+  'a reminder due before the restart is refused');
+
+-- ── The same cause again inside 30 min restarts nothing ──────────────────
+-- An SSL incident nobody acknowledged (Escalated at L1) restarts on its first keyword…
+insert into inc values
+  ('n', public.engine_open_incident('00000000-0000-0000-0000-0000000000b1', null, 'ssl', 'problem',
+     now() - interval '2 hours', now() - interval '2 hours', now() - interval '2 hours', '{}', true));
+update public.incidents set escalation_level = 1, state = 'escalated' where id = (select id from inc where name = 'n');
+set local role service_role;
+select ok(public.engine_new_cause_incident((select id from inc where name = 'n'), null, 'keyword', now(),
+  '{"summary": "Forbidden words"}', true), 'an unacknowledged SSL incident takes a keyword');
+reset role;
+select is(
+  (select state::text || ' L' || escalation_level from public.incidents where id = (select id from inc where name = 'n')),
+  'unacked L0', 'nobody had acknowledged it: it restarts too, Unacked at L0');
+-- …its reply posts and its new L1 goes; the keyword clears (a reply still queued would be cancelled
+-- then) and comes back within 30 min with the same words.
+update public.notifications set status = 'sent', sent_at = now()
+  where incident_id = (select id from inc where name = 'n') and template = 'problem_again';
+update public.incidents set escalation_level = 1, state = 'escalated' where id = (select id from inc where name = 'n');
+set local role service_role;
+select ok(public.engine_cause_back_incident((select id from inc where name = 'n'), null, 'ssl', now(), '{}'),
+  'the keyword clears: back to the SSL');
+select ok(public.engine_new_cause_incident((select id from inc where name = 'n'), null, 'keyword',
+  now() + interval '1 minute', '{"summary": "Forbidden words"}', true), 'the same keyword again');
+reset role;
+select is(
+  (select state::text || ' L' || escalation_level || ' ' || (ladder_restarted_at = now())::text
+   from public.incidents where id = (select id from inc where name = 'n')),
+  'escalated L1 true', 'not posted again inside 30 min, so the ladder carries on (no second restart)');
+update public.incidents set state = 'resolved', resolved_at = now() where id = (select id from inc where name = 'n');
+
+-- ── A mute, a DOWN incident ──────────────────────────────────────────────
+-- p_notify false (a mute with no alert out yet): the cause switches silently, nothing restarts.
+insert into inc values
+  ('m', public.engine_open_incident('00000000-0000-0000-0000-0000000000b1', null, 'ssl', 'problem',
+     now() - interval '2 hours', now() - interval '2 hours', now() - interval '2 hours', '{}', true));
+update public.incidents set escalation_level = 1, state = 'escalated' where id = (select id from inc where name = 'm');
+set local role service_role;
+select ok(public.engine_new_cause_incident((select id from inc where name = 'm'), null, 'slow', now(), '{}', false),
+  'a new cause during a mute');
+reset role;
+select is(
+  (select escalation_level || ' ' || coalesce(ladder_restarted_at::text, 'none')
+   from public.incidents where id = (select id from inc where name = 'm')),
+  '1 none', 'nothing told, nothing restarted');
+
+-- A DOWN incident back up on SSL keeps its ladder (its clock and client-update minutes).
+update public.incidents set state = 'resolved', resolved_at = now() where id = (select id from inc where name = 'm');
+insert into public.incidents (id, site_id, trigger, cause_trigger, severity, episode_severity, state, escalation_level,
+                              started_at, detected_at, escalation_plan)
+  values ('00000000-0000-0000-0000-0000000000e9', '00000000-0000-0000-0000-0000000000b1', 'hard_fail', 'ssl',
+          'down', 'problem', 'escalated', 1, now() - interval '3 hours', now() - interval '3 hours',
+          public.escalation_plan_for(1::smallint, 'down'));
+set local role service_role;
+select ok(public.engine_new_cause_incident('00000000-0000-0000-0000-0000000000e9', null, 'keyword', now(),
+  '{"summary": "x"}', true), 'a DOWN incident back up on SSL takes a new cause');
+reset role;
+select is(
+  (select state::text || ' L' || escalation_level || ' ' || coalesce(ladder_restarted_at::text, 'none')
+   from public.incidents where id = '00000000-0000-0000-0000-0000000000e9'),
+  'escalated L1 none', 'its ladder carries on — no restart on a DOWN incident');
+
+select * from finish();
+rollback;
