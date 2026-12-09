@@ -44,6 +44,7 @@ const row = (sends = [] as Parameters<typeof sendView>[0]['sends']): ReportRow =
   contacts: ['ops@realme.test'],
   version: '2026-09-01T00:00:00.000Z',
   changedNote: null,
+  amNote: null,
 });
 
 const fetchMock = vi.fn();

@@ -125,7 +125,10 @@ export function SendDialog({
             </div>
           ))}
         </dl>
-        {!resend && (
+        {!resend && row.amNote && (
+          <p className="m-0 text-sm text-fg-secondary">Note already printed on the PDF: “{row.amNote}”</p>
+        )}
+        {!resend && !row.amNote && (
           <Textarea
             label="Note from your account manager"
             optional

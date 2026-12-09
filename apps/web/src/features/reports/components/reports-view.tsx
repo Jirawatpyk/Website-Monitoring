@@ -421,7 +421,7 @@ export function ReportsView({
         {data.rows.length > 0 && (
           <div className="flex flex-col gap-1 max-xl:hidden">
             {!canOpen && <p className="m-0 text-sm text-fg-secondary">{VIEW_ONLY}</p>}
-            {data.rows.every((r) => r.send.reason === SEND_WORDS.notYours) && (
+            {data.rows.some((r) => r.send.reason === SEND_WORDS.notYours) && (
               <SendOff reason={SEND_WORDS.notYours} />
             )}
           </div>

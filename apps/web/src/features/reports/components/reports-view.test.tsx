@@ -49,6 +49,7 @@ const base = (over: Partial<ReportRow>): Omit<ReportRow, 'send'> => ({
   contacts: ['ops@ba.test'],
   version: '2026-11-01T00:00:00.000Z',
   changedNote: null,
+  amNote: null,
   ...over,
 });
 

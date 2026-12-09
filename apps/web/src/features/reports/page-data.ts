@@ -39,6 +39,8 @@ export interface ReportRow extends ReportRowWords {
   version: string | null;
   /** "Figures changed after it was sent on 1 Sep — …" (D-083 item 6). */
   changedNote: string | null;
+  /** The AM note already printed on this report's file (a send that failed keeps it). */
+  amNote: string | null;
 }
 
 /** Who is looking: an Admin, or a client's AM, may send (D-083 item 3). */
@@ -116,6 +118,7 @@ export async function loadReportsPage(
       }),
       contacts: mine,
       version: draft?.generatedAt ?? null,
+      amNote: draft?.amNote ?? null,
       changedNote:
         draft?.figuresChangedAt && firstSent
           ? `Figures changed after it was sent on ${formatDay(new Date(firstSent))} — the client has the copy sent then.`
