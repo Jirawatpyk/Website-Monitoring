@@ -250,7 +250,11 @@ export const REPORT_STATUS: Record<ReportStatus, { words: string; tone: 'ready' 
 };
 
 /** The sheet's line under the status, where it helps (MReports). */
-export function statusNote(status: ReportStatus, month: string): string | null {
+export function statusNote(status: ReportStatus, month: string, monthlyOn = true): string | null {
+  // the Monthly switch off (D-083 item 8): no draft is promised
+  if (!monthlyOn && status === 'running')
+    return 'Generated on demand from live figures — nothing is stored or sent; monthly reports are switched off.';
+  if (!monthlyOn && status === 'not_drafted') return null;
   if (status === 'running')
     return `Generated on demand from live figures — nothing is stored or sent until the 1 ${monthLabel(nextMonth(month), { short: true }).split(' ')[0]} draft.`;
   if (status === 'unreadable')

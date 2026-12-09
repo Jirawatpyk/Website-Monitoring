@@ -141,6 +141,7 @@ export async function loadReportsPage(
             rows.map((r) => ({ view: r.send, automatic: r.send.automatic })),
             month,
             running,
+            switches.monthly,
           ),
         ]
       : tilesOf(figures, month, running, now),

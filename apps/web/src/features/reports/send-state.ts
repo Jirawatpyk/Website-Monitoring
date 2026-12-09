@@ -159,13 +159,16 @@ export function sentTile(
   rows: readonly { view: SendView; automatic: boolean }[],
   monthKey: string,
   running: boolean,
+  monthlyOn = true,
 ): { label: string; value: string; caption: string } {
   if (running) {
     const auto = rows.filter((r) => r.automatic).length;
     return {
       label: 'Reports sent',
       value: '—',
-      caption: `${firstAfter(monthKey)}: ${auto} automatic, ${rows.length - auto} to their AM`,
+      caption: monthlyOn
+        ? `${firstAfter(monthKey)}: ${auto} automatic, ${rows.length - auto} to their AM`
+        : 'Monthly reports are switched off',
     };
   }
   const sent = rows.filter((r) => r.view.sent);

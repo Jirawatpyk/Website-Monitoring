@@ -249,3 +249,13 @@ describe('S20b states on the page', () => {
     expect(send).toHaveFocus();
   });
 });
+
+describe('the sheet with the Monthly switch off', () => {
+  it('a month with no draft promises none', () => {
+    const data = page({ switches: { daily: true, weekly: true, monthly: false, ready: true } });
+    render(<ReportsView data={data} asOf="Sun 22 Nov 13:03" now="2026-11-22T06:03:00.000Z" canOpen />);
+    fireEvent.click(card(/^ENEOS/));
+    // the sheet's own note (the row's Send reason comes from sendView, tested in send-state)
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('Figures worked out now');
+  });
+});

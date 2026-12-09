@@ -184,7 +184,7 @@ export function ReportsView({
     data.rows.every((r) => r.send.reason && r.send.reason === data.rows[0]!.send.reason)
       ? data.rows[0]!.send.reason
       : null;
-  const delivery = known.length ? deliveryMeta(autoClients, known.length) : null;
+  const delivery = known.length && data.switches.monthly ? deliveryMeta(autoClients, known.length) : null;
 
   const [pending, startTransition] = useTransition();
   // the chosen month shows at once; the figures follow when the server answers
@@ -495,9 +495,12 @@ export function ReportsView({
         {shown && (
           <div className="flex flex-col gap-3">
             <ReportCell r={shown} />
-            {(!shown.send.pill || shown.status === 'running') && statusNote(shown.status, data.month) && (
-              <p className="m-0 text-sm text-fg-secondary">{statusNote(shown.status, data.month)}</p>
-            )}
+            {(!shown.send.pill || shown.status === 'running') &&
+              statusNote(shown.status, data.month, data.switches.monthly) && (
+                <p className="m-0 text-sm text-fg-secondary">
+                  {statusNote(shown.status, data.month, data.switches.monthly)}
+                </p>
+              )}
             <dl className="m-0 flex flex-col text-sm">
               {[
                 ['Uptime', shown.uptime],

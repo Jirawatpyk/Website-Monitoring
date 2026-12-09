@@ -59,7 +59,7 @@ export type DraftsResult = {
   failed: number;
   /** Left for the next run: no print starts after `DRAFTS_BUDGET_MS`, so the run always reports. */
   deferred: number;
-  /** The "Monthly client report" switch is off (D-083 item 8): no drafts and no automatic sends. */
+  /** The "Monthly client report" switch is off (D-083 item 8): no new drafts and no automatic sends. */
   off?: true;
   /** S20b: sent reports left as they are (their figures compared only). */
   frozen?: number;

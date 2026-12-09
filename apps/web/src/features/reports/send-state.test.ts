@@ -179,3 +179,11 @@ describe('the Monthly switch off (D-083 item 8)', () => {
     expect(sendView({ ...BASE, contacts: null }).reason).toBe(SEND_WORDS.unreadable);
   });
 });
+
+describe('sentTile with the Monthly switch off', () => {
+  it('the running month promises nothing on the 1st', () => {
+    const rows = [{ view: sendView({ ...BASE, running: true, monthKey: '2026-12' }), automatic: false }];
+    expect(sentTile(rows, '2026-12', true, false).caption).toBe('Monthly reports are switched off');
+    expect(sentTile(rows, '2026-12', true).caption).toBe('1 Jan: 0 automatic, 1 to their AM');
+  });
+});
