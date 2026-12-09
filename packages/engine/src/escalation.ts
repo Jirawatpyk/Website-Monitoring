@@ -171,7 +171,11 @@ export function incidentLadderClock(
     clockStart: ladderClockStart({
       detectedAt: new Date(incident.detected_at),
       alertedAt: incident.alerted_at ? new Date(incident.alerted_at) : null,
-      restartedAt: incident.ladder_restarted_at ? new Date(incident.ladder_restarted_at) : null,
+      // Only the PROBLEM ladder restarts; a D-021 raise to DOWN after it runs its own (engine review L3).
+      restartedAt:
+        plan.severity === 'problem' && incident.ladder_restarted_at
+          ? new Date(incident.ladder_restarted_at)
+          : null,
     }),
     tier: plan.tier,
     hours,

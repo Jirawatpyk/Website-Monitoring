@@ -639,4 +639,8 @@ describe('escalationCardOf — a restarted PROBLEM ladder (S20c)', () => {
   it('no restart: no line', () => {
     expect(escalationCardOf(base)!.restartLine).toBeNull();
   });
+
+  it('raised to DOWN after the restart: the DOWN ladder has no restart line (engine review L3)', () => {
+    expect(escalationCardOf({ ...base, restartedAt: '2026-09-26T02:20:00+07:00' })!.restartLine).toBeNull();
+  });
 });

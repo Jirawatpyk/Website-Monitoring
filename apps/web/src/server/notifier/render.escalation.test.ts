@@ -717,7 +717,56 @@ describe('render — a restarted PROBLEM ladder (S20c)', () => {
       thread,
     )!;
     expect(email.text).toContain('STILL PROBLEM — MuvMi still has a problem — 1 h, no ack');
+    // Counted from the restart, saying what took over (message-checker H2).
+    expect(email.text).toContain('Problem for: 1 h (new cause 14:02:00 · was SSL expiring)');
+    expect(email.text).not.toContain('1 d 6 h');
     // L0 heard of the new cause at the restart; the backup's first L1 (Mon 10:00) isn't counted.
     expect(email.text).toContain('Already told: Arm — Chat + email 14:02\n');
+  });
+
+  const ctxL1 = {
+    level: 1,
+    severity: 'problem',
+    elapsedMin: 60,
+    dueAt: '2026-09-22T08:02:00Z',
+    mentioned: ['u-ploy'],
+    restart: '2026-09-22T07:02:00Z',
+  };
+
+  it('Chat: STILL PROBLEM names the new cause (message-checker M3)', () => {
+    const m = renderChat(
+      row('step_fired', ctxL1),
+      { ...restarted, state: 'escalated', escalation_level: 1 },
+      appUrl,
+      new Date('2026-09-22T08:02:01Z'),
+    )!;
+    expect(m.text).toBe(
+      '<users/ARM> <users/PLOY> STILL PROBLEM · MuvMi · Keyword (new cause) · 1 h, not acknowledged · Ploy (backup) please take it',
+    );
+  });
+
+  it('the new cause @mentioned the acker (Tao) at the restart: L1 names Tao as told, not the owner (message-checker H1)', () => {
+    const ctx = { ...ctxL1, l0Person: { id: 'u-tao', name: 'Tao', chatUserId: 'TAO' } };
+    const m = renderChat(
+      row('step_fired', ctx),
+      { ...restarted, state: 'escalated', escalation_level: 1 },
+      appUrl,
+      new Date('2026-09-22T08:02:01Z'),
+    )!;
+    expect(m.text).toContain('<users/TAO>');
+    expect(m.text).not.toContain('<users/ARM>');
+    const email = renderEmail(
+      row(
+        'step_fired',
+        { ...ctx, asFyi: false },
+        { channel: 'email', user_id: 'u-ploy', created_at: '2026-09-22T08:02:01Z' },
+      ),
+      { ...restarted, state: 'escalated', escalation_level: 1 },
+      { id: 'u-ploy', email: 'ploy@example.test', display_name: 'Ploy' },
+      appUrl,
+      thread,
+    )!;
+    expect(email.text).toContain('Tao hasn’t acknowledged.');
+    expect(email.text).toContain('Already told: Tao — Chat + email 14:02\n');
   });
 });

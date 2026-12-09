@@ -202,7 +202,8 @@ export function escalationCardOf(input: {
 }): EscalationCardView | null {
   const { plan } = input;
   if (!plan) return null;
-  const restartedAt = input.restartedAt ? new Date(input.restartedAt) : null;
+  // Only the PROBLEM ladder restarts: after a D-021 raise the DOWN ladder is its own (engine review L3).
+  const restartedAt = input.restartedAt && plan.severity === 'problem' ? new Date(input.restartedAt) : null;
   const start = ladderClockStart({
     detectedAt: new Date(input.detectedAt),
     alertedAt: input.alertedAt ? new Date(input.alertedAt) : null,

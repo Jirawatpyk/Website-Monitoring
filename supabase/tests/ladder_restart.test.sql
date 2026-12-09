@@ -7,7 +7,7 @@
 --     a mute (p_notify false), a DOWN incident. (An ack that stands: new_cause.test.sql.)
 begin;
 \ir _helpers.psql
-select plan(27);
+select plan(37);
 
 select tests.clear_sites();
 update public.profiles set is_active = false where role = 'admin';
@@ -89,8 +89,16 @@ select is(
 -- ── L1 again, after its delay from the restart ───────────────────────────
 select ok(not public.engine_fire_step((select id from inc where name = 'p'), 1::smallint, now() - interval '1 second', '{}'),
   'a level due before the restart is refused (a run that read the old clock)');
-select ok(public.engine_fire_step((select id from inc where name = 'p'), 1::smallint, now() + interval '60 seconds', '{}'),
-  'L1 fires again on the restarted ladder');
+select ok(not public.engine_fire_step((select id from inc where name = 'p'), 1::smallint, now() + interval '59 minutes', '{}'),
+  'and one due before its delay on the restarted ladder (an overlapping run''s old-clock time, db review)');
+select ok(public.engine_fire_step((select id from inc where name = 'p'), 1::smallint, now() + interval '60 minutes', '{}'),
+  'L1 fires again on the restarted ladder, 60 min after the restart');
+select is(
+  (select payload -> 'l0Person' ->> 'id' from public.incident_events
+   where incident_id = (select id from inc where name = 'p') and type = 'step_fired' and payload ? 'restart'
+     and payload ->> 'restart' is not null),
+  (select id from ids where name = 'arm')::text,
+  'the step names who the new cause @mentioned (Arm, the acker set aside) as its L0');
 select is(
   (select count(*)::int from public.incident_events
    where incident_id = (select id from inc where name = 'p') and type = 'step_fired'
@@ -114,7 +122,7 @@ select is(
   2, 'and a second Chat reply');
 select is((select state::text || ' L' || escalation_level from public.incidents where id = (select id from inc where name = 'p')),
   'escalated L1', 'Escalated again once L1 paged someone');
-select ok(not public.engine_fire_step((select id from inc where name = 'p'), 1::smallint, now() + interval '61 seconds', '{}'),
+select ok(not public.engine_fire_step((select id from inc where name = 'p'), 1::smallint, now() + interval '61 minutes', '{}'),
   'still once per level');
 select ok(not public.engine_remind((select id from inc where name = 'p'), now() - interval '1 second', '{}'),
   'a reminder due before the restart is refused');
@@ -132,6 +140,13 @@ reset role;
 select is(
   (select state::text || ' L' || escalation_level from public.incidents where id = (select id from inc where name = 'n')),
   'unacked L0', 'nobody had acknowledged it: it restarts too, Unacked at L0');
+select is(
+  (select before ->> 'state' || ' → ' || (after ->> 'state') from public.audit_log
+   where entity_id = (select id from inc where name = 'n') and action = 'incident.new_cause'),
+  'escalated → unacked', 'the audit row keeps the state it had (engine review L1)');
+-- Escalate now (engine stopped) may send L1 at once on the restarted ladder.
+select ok(public.engine_fire_step((select id from inc where name = 'n'), 1::smallint, now(), '{"byHand": true}'),
+  'by hand, L1 isn''t held to its delay');
 -- …its reply posts and its new L1 goes; the keyword clears (a reply still queued would be cancelled
 -- then) and comes back within 30 min with the same words.
 update public.notifications set status = 'sent', sent_at = now()
@@ -148,6 +163,40 @@ select is(
    from public.incidents where id = (select id from inc where name = 'n')),
   'escalated L1 true', 'not posted again inside 30 min, so the ladder carries on (no second restart)');
 update public.incidents set state = 'resolved', resolved_at = now() where id = (select id from inc where name = 'n');
+
+-- ── The backup acknowledged the SSL: told at the restart, not paged again ─
+insert into inc values
+  ('q', public.engine_open_incident('00000000-0000-0000-0000-0000000000b1', null, 'ssl', 'problem',
+     now() - interval '2 hours', now() - interval '2 hours', now() - interval '2 hours', '{}', true));
+update public.notifications set status = 'sent', sent_at = now() - interval '2 hours'
+  where incident_id = (select id from inc where name = 'q');
+select ok(public.engine_fire_step((select id from inc where name = 'q'), 1::smallint, now() - interval '1 hour', '{}'),
+  'Site D: L1 pages the backup for the SSL');
+update public.notifications set status = 'sent', sent_at = now() - interval '1 hour'
+  where incident_id = (select id from inc where name = 'q') and template = 'step_fired';
+update public.incidents set state = 'acknowledged', acked_at = now() - interval '30 minutes',
+                            acked_by = (select id from ids where name = 'ploy')
+  where id = (select id from inc where name = 'q');
+set local role service_role;
+select ok(public.engine_new_cause_incident((select id from inc where name = 'q'), null, 'slow', now(),
+  '{"summary": "Slow"}', true), 'a slow page takes over; the reply @mentions Ploy, who acked the SSL');
+select ok(public.engine_fire_step((select id from inc where name = 'q'), 1::smallint, now() + interval '60 minutes', '{}'),
+  'L1 comes due on the restarted ladder');
+reset role;
+select is(
+  (select count(*)::int from public.notifications
+   where incident_id = (select id from inc where name = 'q') and template = 'step_fired' and dedupe_key like 'problem:L1:r%'),
+  0, 'Ploy was told at the restart, so L1 pages nobody again (nobody new: the level passes quietly)');
+-- It recovers and drops again before anyone new was paged: Unacked, not Escalated (db review M).
+update public.incidents set state = 'monitoring', recovered_at = now()
+  where id = (select id from inc where name = 'q');
+set local role service_role;
+select ok(public.engine_relapse_incident((select id from inc where name = 'q'), 'problem', 'slow',
+  now(), now(), now(), '{}', false, false), 'the slow page relapses');
+reset role;
+select is((select state::text from public.incidents where id = (select id from inc where name = 'q')), 'unacked',
+  'Unacked: the only step that paged anyone (the SSL L1) belongs to the first ladder');
+update public.incidents set state = 'resolved', resolved_at = now() where id = (select id from inc where name = 'q');
 
 -- ── A mute, a DOWN incident ──────────────────────────────────────────────
 -- p_notify false (a mute with no alert out yet): the cause switches silently, nothing restarts.

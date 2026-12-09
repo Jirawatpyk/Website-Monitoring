@@ -312,7 +312,9 @@ function clockOf(i: IncidentFacts): Date {
   return ladderClockStart({
     detectedAt: new Date(i.detected_at),
     alertedAt: i.alerted_at ? new Date(i.alerted_at) : null,
-    restartedAt: i.ladder_restarted_at ? new Date(i.ladder_restarted_at) : null,
+    // Only the PROBLEM ladder restarts (a D-021 raise to DOWN runs its own).
+    restartedAt:
+      planOf(i)?.severity === 'problem' && i.ladder_restarted_at ? new Date(i.ladder_restarted_at) : null,
   });
 }
 

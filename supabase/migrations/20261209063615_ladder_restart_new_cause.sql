@@ -65,6 +65,7 @@ declare
   -- S20c
   v_level smallint;
   v_restart boolean := false;
+  v_state_before public.incident_state;
 begin
   -- An incident on a PROBLEM drop whose cause is an expiry (a DOWN incident back up on SSL too, Tao
   -- 17 Nov), and only for a cause that isn't one.
@@ -177,6 +178,8 @@ begin
       set escalation_level = 0, ladder_restarted_at = p_round_at, state = 'unacked'
       where id = p_incident_id;
     perform public.engine_cancel_ladder(p_incident_id, 'Superseded: ladder restarted on a new cause');
+    -- The audit's `before` keeps the state it had (engine review L1).
+    v_state_before := v_state;
     v_state := 'unacked';
   end if;
 
@@ -200,7 +203,8 @@ begin
   values ('incident.new_cause', 'incident', p_incident_id,
           -- The column as it was and is (a DOWN incident keeps hard_fail / manual), and the cause.
           jsonb_build_object('trigger', v_column, 'cause', v_was,
-                             'state', case when v_expiry_ack then 'acknowledged' else v_state::text end)
+                             'state', case when v_expiry_ack then 'acknowledged'
+                                           else coalesce(v_state_before, v_state)::text end)
             || case when v_expiry_ack then jsonb_build_object('expiry_ack_cleared', true,
                  'acked_at', v_acked_at, 'acked_by', v_acked_by) else '{}'::jsonb end
             || case when v_restart then jsonb_build_object('escalation_level', v_level) else '{}'::jsonb end,
@@ -272,6 +276,8 @@ declare
   v_sent boolean;
   -- S20c
   v_key text;
+  v_restart_mention uuid;
+  v_restart_person jsonb;
 begin
   -- An FYI step goes once per drop severity (the event says so, not the level): answered before the
   -- lock, as every run asks while an acknowledged Tier 1 DOWN stays open. S20c: of the current ladder.
@@ -322,9 +328,26 @@ begin
   if v_inc.alerted_at is not null and p_due_at < v_inc.alerted_at then
     return false;
   end if;
-  -- S20c: likewise a level due before the ladder restarted (a run that read the old clock).
-  if v_inc.ladder_restarted_at is not null and p_due_at < v_inc.ladder_restarted_at then
+  -- S20c: likewise a level due before its delay on the restarted ladder — a run that read the old
+  -- clock (db review: an overlapping run's old-clock due time can fall after the round). Response hours
+  -- only push a due time later, so this never refuses a level really due.
+  if v_inc.ladder_restarted_at is not null
+     and p_due_at < v_inc.ladder_restarted_at + make_interval(mins => coalesce((v_step ->> 'delayMin')::int, 0))
+     -- Escalate now (engine stopped, D-055) sends the next level on purpose, at `now()`.
+     and not coalesce((p_context ->> 'byHand')::boolean, false) then
     return false;
+  end if;
+  -- S20c (message-checker H1): whoever the new cause @mentioned — the set-aside acker, or on call at
+  -- night — was told at the restart, as L0 is: not paged again, and named as the one told / asked.
+  if v_inc.ladder_restarted_at is not null then
+    select p.id, jsonb_build_object('id', p.id, 'name', p.display_name, 'chatUserId', p.google_chat_user_id)
+      into v_restart_mention, v_restart_person
+    from public.incident_events e
+    join public.profiles p on p.id = (e.payload -> 'mention' ->> 'id')::uuid and p.is_active
+    where e.incident_id = p_incident_id and e.type = 'new_cause'
+      and coalesce((e.payload ->> 'ladderRestarted')::boolean, false)
+      and e.at = v_inc.ladder_restarted_at
+    limit 1;
   end if;
 
   -- The thread needs its first alert: none for an incident opened while muted (mute stops new
@@ -347,6 +370,8 @@ begin
     where e.incident_id = p_incident_id and e.type = 'step_fired'
       and e.payload ->> 'severity' = v_inc.severity::text
       and (e.payload ->> 'restart')::timestamptz is not distinct from v_inc.ladder_restarted_at
+    union
+    select v_restart_mention where v_restart_mention is not null
   ) t;
 
   if v_is_fyi then
@@ -400,8 +425,11 @@ begin
     'reminded', case when v_reminder then to_jsonb(v_new) else '[]'::jsonb end,
     'mentioned', to_jsonb(v_mention), 'fyi', to_jsonb(v_fyi),
     'channels', v_step -> 'channels', 'fyiStep', v_is_fyi, 'reminder', v_reminder,
-    -- S20c: the ladder this step belongs to (null before any restart).
+    -- S20c: the ladder this step belongs to (null before any restart), and who its L0 was when the new
+    -- cause @mentioned someone other than the owner (the words name them, not the owner).
     'restart', v_inc.ladder_restarted_at)
+    || case when v_restart_person is not null then jsonb_build_object('l0Person', v_restart_person)
+            else '{}'::jsonb end
     || case when v_inc.state = 'acknowledged'
          then jsonb_build_object('ackedBy', v_acker, 'ackedAt', v_inc.acked_at) else '{}'::jsonb end;
 
@@ -472,8 +500,10 @@ begin
   if not found or v_inc.state not in ('unacked', 'escalated') or v_inc.escalation_plan is null
      or not public.engine_thread_live(p_incident_id)
      or (v_inc.alerted_at is not null and p_due_at < v_inc.alerted_at)
-     -- S20c: a reminder due before the ladder restarted belongs to the old clock.
-     or (v_inc.ladder_restarted_at is not null and p_due_at < v_inc.ladder_restarted_at) then
+     -- S20c: a reminder due before the first reminder minute of the restarted ladder (an old clock's).
+     or (v_inc.ladder_restarted_at is not null
+         and p_due_at < v_inc.ladder_restarted_at
+                        + make_interval(mins => coalesce((v_inc.escalation_plan ->> 'reminderMin')::int, 0))) then
     return false;
   end if;
 
@@ -492,6 +522,14 @@ begin
     where e.incident_id = p_incident_id and e.type = 'step_fired'
       and e.payload ->> 'severity' = v_inc.severity::text
       and (e.payload ->> 'restart')::timestamptz is not distinct from v_inc.ladder_restarted_at
+    union
+    -- S20c: whoever the new cause @mentioned is asked to act too (the set-aside acker, on call at night).
+    select (e.payload -> 'mention' ->> 'id')::uuid
+    from public.incident_events e
+    where v_inc.ladder_restarted_at is not null
+      and e.incident_id = p_incident_id and e.type = 'new_cause'
+      and coalesce((e.payload ->> 'ladderRestarted')::boolean, false)
+      and e.at = v_inc.ladder_restarted_at and e.payload -> 'mention' ->> 'id' is not null
   ) t
   where not exists (
     select 1 from public.escalation_people(p_incident_id, '["ceo", "site_am"]') pe where pe.user_id = t.u);
@@ -505,5 +543,146 @@ begin
   returning id into v_id;
 
   return v_id is not null;
+end;
+$$;
+
+-- S20c review (db-reviewer M, engine): a relapse comes back Escalated only when a step of the CURRENT
+-- ladder paged someone — a restarted PROBLEM incident at L0 relapses Unacked (D-067 as amended). Body as
+-- 20261119013841 plus the marked line.
+create or replace function public.engine_relapse_incident(
+  p_incident_id uuid,
+  p_severity public.severity,
+  p_trigger public.incident_trigger,
+  p_started_at timestamptz,
+  p_detected_at timestamptz,
+  p_round_at timestamptz,
+  p_context jsonb,
+  p_flapping boolean,
+  p_notify boolean,
+  p_monitors jsonb default null,
+  p_status public.site_state default null,
+  p_hold_until timestamptz default null
+)
+returns boolean
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_site_id uuid;
+  v_from public.incident_state;
+  v_before public.severity;
+  v_to public.incident_state;
+  v_after public.severity;
+  v_expiry_ack boolean;
+  v_acked_at timestamptz;
+  v_acked_by uuid;
+begin
+  select site_id, state, severity,
+         coalesce(p_severity = 'down' and acked_at is not null and acked_cause in ('ssl', 'domain'), false),
+         acked_at, acked_by
+    into v_site_id, v_from, v_before, v_expiry_ack, v_acked_at, v_acked_by
+  from public.incidents
+  where id = p_incident_id
+    -- A DOWN never relapses a PROBLEM incident: that is engine_escalate_incident (D-021), which
+    -- writes the escalated_to_down event (S06 engine-review L2).
+    and not (p_severity = 'down' and severity = 'problem')
+    and (state in ('monitoring', 'needs_root_cause')
+         -- D-023: the DOWN ended, a key page carried on as a PROBLEM, and the home page fails again.
+         or (p_severity = 'down' and severity = 'down' and episode_severity = 'problem'
+             and state not in ('resolved', 'in_review', 'closed')))
+  for update;
+
+  if v_site_id is null then
+    return false;
+  end if;
+
+  update public.incidents
+    set severity = case when p_severity = 'down' then 'down'::public.severity else severity end,
+        episode_severity = p_severity,
+        -- D-067: the trigger is the cause the incident carries now, and a DOWN AGAIN keeps it (a DOWN by
+        -- hand passes 'manual', which the reports read as true of the whole incident).
+        -- Only on a PROBLEM incident (engine re-review M2: a DOWN incident keeps hard_fail / manual).
+        trigger = case when p_severity = 'problem' and severity = 'problem' then p_trigger else trigger end,
+        -- A new drop brings its own cause: nothing to go back to.
+        expiry_left = false,
+        expiry_ack_at = null,
+        expiry_ack_by = null,
+        cause_trigger = p_trigger,
+        recovered_at = null,
+        is_flapping = is_flapping or coalesce(p_flapping, false),
+        -- Tao, 17 Nov: an ack of the expiry never silences a real outage (DOWN AGAIN as D-021).
+        acked_at = case when v_expiry_ack then null else acked_at end,
+        acked_by = case when v_expiry_ack then null else acked_by end,
+        state = case when acked_at is not null and not v_expiry_ack then 'acknowledged'::public.incident_state
+                     -- Escalated only when a step of this severity really paged someone (D-034).
+                     when exists (select 1 from public.incident_events e
+                                  where e.incident_id = p_incident_id and e.type = 'step_fired'
+                                    and e.payload ->> 'severity' = severity::text
+                                    -- S20c: a step of the current ladder (a restart started a new one).
+                                    and (e.payload ->> 'restart')::timestamptz is not distinct from ladder_restarted_at
+                                    and jsonb_array_length(e.payload -> 'notified') > 0)
+                       then 'escalated'::public.incident_state
+                     else 'unacked'::public.incident_state end
+    where id = p_incident_id
+    returning state, severity into v_to, v_after;
+
+  -- The cleared ack's ACKNOWLEDGED: one still held is cancelled (it would post after the DOWN — message-
+  -- checker); one sent stays as the record under its own key, so the next ack posts a fresh one (one live
+  -- message per incident / channel / template / person / key). Undo reads only the current ack's rows.
+  if v_expiry_ack then
+    update public.notifications
+      set status = 'cancelled', error = 'Superseded: went down', next_retry_at = null
+      where incident_id = p_incident_id and template = 'acknowledged' and status = 'queued'
+        and attempts = (select count(*) from public.notification_attempts a where a.notification_id = public.notifications.id);
+    update public.notifications
+      set dedupe_key = coalesce(dedupe_key, '') || ':expiry-ack:' || to_char(p_detected_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+      where incident_id = p_incident_id and template = 'acknowledged' and status <> 'cancelled'
+        and coalesce(dedupe_key, '') not like '%:expiry-ack:%';
+  end if;
+
+  insert into public.incident_events (incident_id, type, payload, at)
+  values (p_incident_id, 'relapsed',
+          coalesce(p_context, '{}') || jsonb_build_object(
+            'severity', p_severity, 'trigger', p_trigger, 'startedAt', p_started_at,
+            'flapping', coalesce(p_flapping, false))
+            || case when v_expiry_ack then jsonb_build_object('ackCleared', true) else '{}'::jsonb end,
+          p_detected_at);
+
+  insert into public.audit_log (action, entity, entity_id, before, after)
+  values ('incident.relapsed', 'incident', p_incident_id,
+          jsonb_build_object('state', v_from, 'severity', v_before)
+            || case when v_expiry_ack then jsonb_build_object('expiry_ack_cleared', true,
+                 'acked_at', v_acked_at, 'acked_by', v_acked_by) else '{}'::jsonb end,
+          jsonb_build_object('state', v_to, 'severity', v_after, 'episode', p_severity));
+
+  update public.site_status
+    set ok_rounds = 0, last_evaluated_at = p_detected_at, last_round_at = p_round_at
+    where site_id = v_site_id and (last_round_at is null or last_round_at <= p_round_at);
+
+  -- D-068 (engine review H1): back up on the expiry the DOWN joined, the incident goes back to it in
+  -- the round its RECOVERED recorded an OK change — the site answered, so that one stands.
+  if not coalesce((p_context ->> 'stillExpiry')::boolean, false) then
+    perform public.engine_record_flip(v_site_id, p_round_at, false);
+  end if;
+  perform public.engine_cancel_flap_summary(p_incident_id);
+
+  if p_notify then
+    insert into public.notifications (incident_id, channel, template, thread_key, context, dedupe_key, hold_until)
+    values (p_incident_id, 'google_chat', p_severity::text || '_again', p_incident_id::text,
+            p_context, to_char(p_round_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+            case when p_severity = 'problem' and p_hold_until > p_detected_at then p_hold_until end)
+    on conflict do nothing;
+
+    -- D-047: an L0 person who hasn't been emailed about this incident (every earlier drop came back inside
+    -- its grace): this drop's email waits out its own 5 min, as the first alert's did.
+    perform public.engine_queue_l0_emails(
+      p_incident_id, p_severity::text || '_again', p_context,
+      greatest(case when p_severity = 'problem' and p_hold_until > p_detected_at then p_hold_until end,
+               now() + interval '5 minutes'),
+      to_char(p_round_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), true);
+  end if;
+
+  perform public.engine_write_monitors(v_site_id, p_round_at, p_monitors, p_status);
+  return true;
 end;
 $$;

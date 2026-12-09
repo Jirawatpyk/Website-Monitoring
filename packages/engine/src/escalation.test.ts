@@ -487,6 +487,13 @@ describe('a new cause restarts the PROBLEM ladder (S20c, D-067)', () => {
     });
   });
 
+  it('a D-021 raise to DOWN after a restart: the DOWN ladder ignores the PROBLEM restart', () => {
+    const raised = { ...ssl, severity: 'down' as const, detected_at: '2026-09-22T08:05:00Z' };
+    expect(
+      incidentLadderClock({ ...raised, ladder_restarted_at: restartedAt }, events, full(1), HOURS).detectedAt,
+    ).toEqual(incidentLadderClock(raised, events, full(1), HOURS).detectedAt);
+  });
+
   it('no restart (a DOWN incident, or before S20c): the clock is as it always was', () => {
     const down1 = { ...ssl, severity: 'down' as const };
     expect(incidentLadderClock({ ...down1, ladder_restarted_at: null }, events, full(1), HOURS)).toEqual(
