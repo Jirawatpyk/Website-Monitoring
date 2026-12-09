@@ -42,7 +42,9 @@ export function SendDialog({
     ['Report', `${label} · PDF, DxT branding`],
     [
       'Uptime · incidents',
-      `${row.uptime} · ${row.incidents}${row.incidentNote ? ` (${row.incidentNote})` : ''}`,
+      row.incidents === '0'
+        ? `${row.uptime} · no incidents`
+        : `${row.uptime} · ${row.incidents}${row.incidentNote ? ` (${row.incidentNote})` : ''}`,
     ],
     ['To', `${(row.contacts ?? []).join(', ') || '—'}${am ? ` · cc ${am} (AM)` : ''}`],
     ['From', `${fromAddress} · sent as ${sender}`],
