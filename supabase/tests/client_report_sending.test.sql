@@ -4,7 +4,7 @@
 -- email row and the audit rows.
 begin;
 \ir _helpers.psql
-select plan(46);
+select plan(47);
 
 select tests.clear_sites();
 update public.profiles set is_active = false where true;
@@ -213,6 +213,12 @@ delete from public.client_report_contacts where client_id = pg_temp.cid('Acme pg
 select tests.authenticate_as(pg_temp.uid('tao'));
 select throws_ok(format($$select public.send_client_report(%L, 'resend')$$, pg_temp.rid('Acme pgTAP')),
   '22023', 'Add a report contact on Settings › Organisation first', 'no contacts, no send');
+
+-- A Viewer set as AM by mistake is never copied in (security re-review L2).
+reset role;
+update public.profiles set role = 'viewer' where id = pg_temp.uid('bua');
+select is((select r.am from private.report_recipients(pg_temp.cid('Acme pgTAP')) r), null::uuid,
+  'a Viewer AM is never the Cc');
 
 select * from finish();
 rollback;

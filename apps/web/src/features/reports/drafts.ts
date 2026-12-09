@@ -108,6 +108,8 @@ export async function runReportDrafts(
   const started = clock();
   // Clients whose changed figures weren't stored this run: their old draft must not go out (db review M3).
   const stale = new Set<string>();
+  // …and only what this run confirmed is current goes out automatically (db re-review L2).
+  const confirmed = new Set<string>();
   for (const c of clients) {
     const f = figures.get(c.id);
     if (!f) continue;
@@ -128,6 +130,7 @@ export async function runReportDrafts(
     }
     if (stored?.figures && comparable(stored.figures) === comparable(f)) {
       out.unchanged++;
+      confirmed.add(c.id);
       continue;
     }
     // the cron has 300 s: stop starting prints in time to answer (as the crawler stops at 95 s)
@@ -139,6 +142,7 @@ export async function runReportDrafts(
     try {
       const pdf = await render(pdfModel(f));
       const saved = await saveDraft(db, c.id, month, f, pdf, clock());
+      if (saved !== 'frozen') confirmed.add(c.id);
       if (saved === 'frozen') out.frozen = (out.frozen ?? 0) + 1;
       else if (stored) out.refreshed++;
       else out.made++;
@@ -160,7 +164,7 @@ export async function runReportDrafts(
   // clear; SQL decides who is automatic, which months count and the root-cause gate.
   if (now.getTime() - to.getTime() >= AUTO_SEND_FROM_MS) {
     for (const d of drafts.values()) {
-      if (d.frozenAt || stale.has(d.clientId)) continue;
+      if (d.frozenAt || stale.has(d.clientId) || !confirmed.has(d.clientId)) continue;
       const sent = await db.rpc('engine_auto_send_client_report', {
         p_report_id: d.id,
         p_now: now.toISOString(),

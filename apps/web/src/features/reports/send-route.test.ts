@@ -120,7 +120,7 @@ describe('POST /api/reports/[clientId]/[month]/send', () => {
         message: 'Can’t send: an incident still needs a root cause',
       },
     });
-    const res = await d.handler(post({ kind: 'manual', note: 'Hi' }), ctx());
+    const res = await d.handler(post({ kind: 'manual', note: 'Hi', version: FIGURES.generatedAt }), ctx());
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({
       ok: false,
@@ -160,11 +160,13 @@ describe('POST /api/reports/[clientId]/[month]/send', () => {
 
   it('the SQL’s own refusal of a non-AM, and a dispatch failure doesn’t fail the send', async () => {
     const no = deps({ error: { code: '42501', message: 'x' } });
-    expect((await no.handler(post({ kind: 'manual' }), ctx())).status).toBe(403);
+    expect((await no.handler(post({ kind: 'manual', version: FIGURES.generatedAt }), ctx())).status).toBe(
+      403,
+    );
     const d = deps();
     d.dispatch.mockRejectedValueOnce(new Error('chat down'));
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect((await d.handler(post({ kind: 'manual' }), ctx())).status).toBe(200);
+    expect((await d.handler(post({ kind: 'manual', version: FIGURES.generatedAt }), ctx())).status).toBe(200);
     log.mockRestore();
   });
 });

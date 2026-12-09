@@ -103,7 +103,11 @@ export function reportSendHandler(deps: SendRouteDeps = {}) {
     const draft = (await loadDrafts(db, month, clientId)).get(clientId);
     if (!draft?.figures) return refuse('No draft yet — it is made on the 1st at 06:00.', 404);
     // The draft the person looked at must be the one sent (db review M4); a frozen one can't move.
-    if (version && !draft.frozenAt && Date.parse(version) !== Date.parse(draft.generatedAt))
+    if (
+      kind === 'manual' &&
+      !draft.frozenAt &&
+      (!version || Date.parse(version) !== Date.parse(draft.generatedAt))
+    )
       return refuse('The draft changed a moment ago — check it again.', 409);
 
     // A note is printed into its own file, this report's (the SQL checks the path and the file).

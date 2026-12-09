@@ -32,7 +32,7 @@ revoke all on public.client_report_contacts from public, anon, authenticated;
 grant select on public.client_report_contacts to authenticated;
 grant all on public.client_report_contacts to service_role;
 
--- PRD §11's single address becomes the first contact; the column stays, unused.
+-- PRD §11's single address becomes the first contact, then the column goes (below).
 insert into public.client_report_contacts (client_id, email)
 select c.id, c.contact_email from public.clients c
 where c.contact_email is not null and not c.is_internal

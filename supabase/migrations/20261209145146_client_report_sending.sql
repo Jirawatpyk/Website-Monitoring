@@ -233,7 +233,9 @@ as $$
   select coalesce((select array_agg(email order by email) from public.client_report_contacts
                    where client_id = p_client_id), '{}'::text[]),
          (select p.id from public.clients c join public.profiles p on p.id = c.am_user_id
-          where c.id = p_client_id and p.is_active and p.email is not null);
+          where c.id = p_client_id and p.is_active and p.email is not null
+            -- a Viewer set as AM by mistake is never copied in (the To line lists the contacts)
+            and p.role in ('admin', 'responder', 'stakeholder'));
 $$;
 revoke execute on function private.report_recipients(uuid) from public, anon, authenticated;
 
