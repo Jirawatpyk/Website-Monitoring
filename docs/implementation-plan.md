@@ -828,6 +828,11 @@ Re-measure after S06 / S06b (the first slices heavy on screens) and adjust if sc
   3. spec-checker passes Reports and MReports in their S20b state.
 - **Guide (D-070):** the "Reports & client status page" topic and the role matrix's "Send client reports" row.
 - **Review:** security-reviewer (outbound email to clients, contacts), message-checker, spec-checker.
+- **Notes (evidence as it lands, 10 Dec 2026):** branch `slice/S20b-client-report-sending`, one PR (the planned split into settings and sending was dropped: settings alone would offer "Sent monthly" with nothing to send it). Decisions D-083 items 1–10.
+  - Line 2: pgTAP `client_report_sending.test.sql` (`needs_root_cause` by hand and in `engine_auto_send_client_report` → `held`), `client-report-send.int.test.ts` (held, then sent once the root cause is in); staging attempt pending.
+  - Line 1: local Send with a Thai note (frozen row, `sent-<epoch>.pdf`, audit `client_report.send`, `docs/evidence/S20b/report-with-note.pdf`), the int test's automatic send end to end; staging delivery to the test mailbox pending (verifier-staging › Sending the monthly report).
+  - Line 3: spec-checker re-runs on Reports / MReports; message-checker on the email; security-reviewer and db-reviewer re-reviews: no High or Medium left.
+  - **After the merge (Tao):** production contacts start from the old `clients.contact_email` values (copied, then the column dropped) — check each client on Settings › Organisation before anyone sends. Nothing goes out automatically until a client is set to "Sent monthly", and then only for months that close after that.
 
 ### S20c · PROBLEM ladder restarts from L0 on a new cause
 
