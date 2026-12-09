@@ -46,7 +46,7 @@ pnpm dev                 # web on http://localhost:3500
 pnpm dev:agent           # VPS agent (needs apps/vps-agent/.env)
 pnpm check               # format + plan coverage + SQL-tests date guard + lint + typecheck + test — run before saying work is done
 pnpm plan:check          # every FR, board, table and go-live test maps to one slice
-pnpm sql-tests:check     # no `current_date` (UTC) in supabase/tests — use (now() at time zone 'Asia/Bangkok')::date
+pnpm sql-tests:check     # no `current_date` (UTC) in supabase/tests — use (now() at time zone 'Asia/Bangkok')::date; no `;` in a comment inside a migration's function body
 pnpm audit:check         # every server action / route is in apps/web/audit-coverage.json (audited functions or exempt + reason)
 pnpm pr:merge <number>   # squash-merge a PR only if CI `check` + `db` are green on its head (D-008), then wait for the production deploy
 pnpm test                # Vitest in every package that has tests (web: jsdom + Testing Library)
