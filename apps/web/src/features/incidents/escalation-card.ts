@@ -243,10 +243,12 @@ export function escalationCardOf(input: {
   // (`alertedAt`), or not yet / never (`mutedAtDetection` with no `alertedAt`).
   const detected = new Date(input.detectedAt);
   const muted = !!input.mutedAtDetection && !input.alertedAt;
-  const night = input.tier >= 2 && !input.alertedAt && !muted && !isInsideHours(detected, input.hours);
+  // S20c: after a restart L0 is the new-cause reply — at the restart (held to the opening at night).
+  const night =
+    !restartedAt && input.tier >= 2 && !input.alertedAt && !muted && !isInsideHours(detected, input.hours);
   const opening = night ? nextOpening(detected, input.hours) : null;
   // A Tier 2–3 PROBLEM's first card waits for the opening — also when the mute ended at night.
-  const firstAt = input.alertedAt ? new Date(input.alertedAt) : detected;
+  const firstAt = restartedAt ?? (input.alertedAt ? new Date(input.alertedAt) : detected);
   const heldProblem =
     !muted && input.tier >= 2 && plan.severity === 'problem' && !isInsideHours(firstAt, input.hours)
       ? nextOpening(firstAt, input.hours)
@@ -255,13 +257,15 @@ export function escalationCardOf(input: {
   // (`engine_cancel_held_problem`): it never went out.
   const firstEnd = input.episodes?.[0]?.end ?? null;
   const ackedAt = input.ackedAt ? new Date(input.ackedAt) : null;
-  const cancelled = !heldProblem
-    ? null
-    : firstEnd && firstEnd < heldProblem
-      ? `Not sent · recovered ${hhmm(firstEnd)}`
-      : ackedAt && ackedAt < heldProblem
-        ? `Not sent · acked ${hhmm(ackedAt)}`
-        : null;
+  // The first drop's card is history after a restart (S20c).
+  const cancelled =
+    !heldProblem || restartedAt
+      ? null
+      : firstEnd && firstEnd < heldProblem
+        ? `Not sent · recovered ${hhmm(firstEnd)}`
+        : ackedAt && ackedAt < heldProblem
+          ? `Not sent · acked ${hhmm(ackedAt)}`
+          : null;
   const rows = steps.map((s): LadderRow => {
     const l0At = heldProblem ?? start;
     const sent = s.level === 0 ? { at: l0At.toISOString(), sentBy: null } : sentAt.get(s.level);

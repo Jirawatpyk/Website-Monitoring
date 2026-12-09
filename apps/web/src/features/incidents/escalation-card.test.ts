@@ -625,6 +625,17 @@ describe('escalationCardOf — a restarted PROBLEM ladder (S20c)', () => {
     expect(card.restartLine).toMatch(/^Restarted (Yesterday|Tue) .*14:02 on a new cause/);
   });
 
+  it('Tier 2, first card held overnight: L0 is the restart, not the old opening', () => {
+    const card = escalationCardOf({
+      ...restarted,
+      tier: 2,
+      plan: { ...PROBLEM, tier: 2 },
+      detectedAt: '2026-09-17T22:00:00+07:00', // Thu night: held to Fri 09:00
+    })!;
+    expect(card.rows[0]).toMatchObject({ when: '0 min · 14:02', status: 'Sent 14:02' });
+    expect(card.rows[0]!.who).not.toContain('held until');
+  });
+
   it('no restart: no line', () => {
     expect(escalationCardOf(base)!.restartLine).toBeNull();
   });
