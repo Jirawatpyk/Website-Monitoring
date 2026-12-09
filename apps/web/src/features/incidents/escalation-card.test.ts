@@ -609,6 +609,14 @@ describe('escalationCardOf — a restarted PROBLEM ladder (S20c)', () => {
     expect(card.nextLine).toBe('Next: L1 at 15:02 if still unacked.');
   });
 
+  it('the new cause told the acker set aside: L0 names them (message-checker)', () => {
+    const card = escalationCardOf({
+      ...restarted,
+      people: { ...restarted.people, owner: { name: 'Tao', onCall: false, role: 'acked earlier' } },
+    })!;
+    expect(card.rows[0]!.who).toBe('Tao (acked earlier) + Alerts Space');
+  });
+
   it('once the new L1 went, it reads Sent at its own time', () => {
     const card = escalationCardOf({
       ...restarted,

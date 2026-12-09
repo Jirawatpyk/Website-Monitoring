@@ -590,6 +590,19 @@ export async function loadIncident(
     if (e.actor_id) ids.add(e.actor_id);
     if (typeof e.payload.user_id === 'string') ids.add(e.payload.user_id);
   }
+  // S20c (message-checker): the restarted PROBLEM ladder's L0 is whoever its new-cause reply @mentioned
+  // (the set-aside acker, or on call at night), as the L1 messages name them.
+  const restartEvent = i.ladder_restarted_at
+    ? events.find(
+        (e) =>
+          e.type === 'new_cause' &&
+          e.payload.ladderRestarted === true &&
+          Date.parse(e.at) === Date.parse(i.ladder_restarted_at!),
+      )
+    : undefined;
+  const restartMention = (restartEvent?.payload.mention as { id?: unknown } | undefined)?.id;
+  const restartL0 = typeof restartMention === 'string' ? restartMention : null;
+  if (restartL0) ids.add(restartL0);
   // S09d: a Page change incident's card — read beside the names (it doesn't need them).
   const pageChangeRead =
     i.trigger === 'content_change' && primary?.id
@@ -734,11 +747,17 @@ export async function loadIncident(
           sentBy: e.payload.byHand === true && e.actor_id ? nameOf(e.actor_id) : null,
         })),
       people: {
-        owner: i.l0_user_id
-          ? { name: nameOf(i.l0_user_id), onCall: i.l0_user_id !== i.sites.primary_owner_id }
-          : i.sites.primary_owner_id
-            ? { name: nameOf(i.sites.primary_owner_id), onCall: false }
-            : null,
+        owner: restartL0
+          ? {
+              name: nameOf(restartL0),
+              onCall: false,
+              role: restartEvent?.payload.ackCleared === true ? 'acked earlier' : 'on call',
+            }
+          : i.l0_user_id
+            ? { name: nameOf(i.l0_user_id), onCall: i.l0_user_id !== i.sites.primary_owner_id }
+            : i.sites.primary_owner_id
+              ? { name: nameOf(i.sites.primary_owner_id), onCall: false }
+              : null,
         backup: i.sites.backup_owner_id ? nameOf(i.sites.backup_owner_id) : null,
         am: am ? nameOf(am) : null,
         // D-078 3a: the Admin token leaves out the Admins tagged Management, who have their own token.

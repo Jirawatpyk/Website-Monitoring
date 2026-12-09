@@ -34,7 +34,11 @@ export interface StepSent {
 /** The people a plan's tokens name on this incident (`escalation_people`, in words). */
 export interface LadderPeople {
   /** L0: the person on call when L0 paged them, else the owner. */
-  owner: { name: string; onCall: boolean } | null;
+  owner: {
+    name: string;
+    onCall: boolean;
+    /** S20c: the restarted ladder's L0 role words. */ role?: string;
+  } | null;
   backup: string | null;
   am: string | null;
   admins: readonly string[];
@@ -95,7 +99,9 @@ const roleWord: Record<EscalationTarget, string> = {
 function peopleOf(targets: readonly EscalationTarget[], p: LadderPeople): { name: string; role: string }[] {
   return targets.flatMap((t) => {
     if (t === 'owner')
-      return p.owner ? [{ name: p.owner.name, role: p.owner.onCall ? 'on call' : 'owner' }] : [];
+      return p.owner
+        ? [{ name: p.owner.name, role: p.owner.role ?? (p.owner.onCall ? 'on call' : 'owner') }]
+        : [];
     if (t === 'backup') return p.backup ? [{ name: p.backup, role: 'backup' }] : [];
     if (t === 'site_am') return p.am ? [{ name: p.am, role: 'Site AM' }] : [];
     if (t === 'ceo') return [{ name: 'CEO', role: 'CEO' }];
