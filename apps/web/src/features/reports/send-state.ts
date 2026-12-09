@@ -43,6 +43,8 @@ export interface SendView {
   action: 'send' | 'resend';
   /** Why Send / Resend can't be pressed; null when it can. */
   reason: string | null;
+  /** This month goes out by itself (an automatic client, and it closed after the client turned so). */
+  automatic: boolean;
   /** Delivered at least once. */
   sent: boolean;
   sentAutomatically: boolean;
@@ -131,6 +133,7 @@ export function sendView(i: SendInput): SendView {
     pill,
     action: first ? 'resend' : 'send',
     reason,
+    automatic,
     sent: !!first,
     sentAutomatically: first?.kind === 'auto',
     resendLine: first?.deliveredAt

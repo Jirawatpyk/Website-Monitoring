@@ -1,0 +1,145 @@
+'use client';
+
+import { Alert, Button, Dialog, Textarea, toast } from '@jirawatpyk/aura-react';
+import { IconMail } from '@jirawatpyk/aura-react/icons';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
+import { monthLabel } from '../month';
+import type { ReportRow } from '../page-data';
+
+/**
+ * Send / Resend confirm (boards Reports dialog, MReports send sheet; spec §42 item 7; D-083): what goes
+ * to whom from whom, the AM note on a first send (no board draws it — D-083 item 5), "Emails can't be
+ * recalled · logged in the audit log". One Dialog at every width; the phone keeps its board's shorter
+ * title and button.
+ */
+export function SendDialog({
+  open,
+  row,
+  month,
+  sender,
+  fromAddress,
+  onClose,
+}: {
+  open: boolean;
+  row: ReportRow;
+  month: string;
+  /** The signed-in person's name ("sent as Tao"). */
+  sender: string;
+  /** The reports sender's address ("reports@…"). */
+  fromAddress: string;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [note, setNote] = useState('');
+  const [failure, setFailure] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const resend = row.send.action === 'resend';
+  const label = monthLabel(month);
+  const am = row.am && row.am !== '—' && row.am !== 'No AM' ? row.am : null;
+  const facts: [string, string][] = [
+    ['Client', row.client],
+    ['Report', `${label} · PDF, DxT branding`],
+    [
+      'Uptime · incidents',
+      `${row.uptime} · ${row.incidents}${row.incidentNote ? ` (${row.incidentNote})` : ''}`,
+    ],
+    ['To', `${(row.contacts ?? []).join(', ') || '—'}${am ? ` · cc ${am} (AM)` : ''}`],
+    ['From', `${fromAddress} · sent as ${sender}`],
+  ];
+
+  const confirm = () => {
+    setFailure(null);
+    start(async () => {
+      const res = await fetch(`/api/reports/${row.clientId}/${month}/send`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          kind: resend ? 'resend' : 'manual',
+          ...(!resend && note.trim() ? { note: note.trim() } : {}),
+          ...(row.version ? { version: row.version } : {}),
+        }),
+      }).catch(() => null);
+      const body = (await res?.json().catch(() => null)) as { ok?: boolean; message?: string } | null;
+      if (!res?.ok || !body?.ok) {
+        setFailure(body?.message ?? 'Couldn’t send. Check your connection and try again.');
+        return;
+      }
+      toast.success(
+        `${label} report ${resend ? 'resent' : 'sent'} to ${row.client}${am ? ` · cc ${am}` : ''} · logged in the audit log`,
+      );
+      onClose();
+      router.refresh();
+    });
+  };
+
+  return (
+    <Dialog
+      open={open}
+      size="md"
+      onClose={() => !pending && onClose()}
+      title={
+        <>
+          {resend ? 'Resend' : 'Send'} the {label} report
+          <span className="max-md:hidden"> to {row.client}</span>?
+        </>
+      }
+      description={
+        resend
+          ? (row.send.resendLine ?? 'The client gets a second copy.')
+          : 'The client gets the PDF by email now. Check the AM note first.'
+      }
+      footer={
+        <div className="flex w-full flex-col gap-3">
+          <p className="m-0 text-center text-xs text-fg-secondary md:text-left">
+            Emails can’t be recalled · logged in the audit log
+          </p>
+          <div className="grid grid-cols-2 gap-2 md:flex md:justify-end">
+            <Button variant="secondary" onClick={onClose} disabled={pending}>
+              Cancel
+            </Button>
+            <Button variant="primary" icon={<IconMail />} loading={pending} onClick={confirm}>
+              {resend ? (
+                <>
+                  Resend<span className="max-md:hidden"> report</span>
+                </>
+              ) : (
+                'Send report'
+              )}
+            </Button>
+          </div>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-3.5">
+        <dl className="m-0 flex flex-col text-sm">
+          {facts.map(([k, v]) => (
+            <div
+              key={k}
+              className="flex justify-between gap-3 border-t border-border-subtle py-2 first:border-t-0"
+            >
+              <dt className="shrink-0 text-fg-secondary">{k}</dt>
+              <dd className="m-0 text-right font-medium break-words">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        {!resend && (
+          <Textarea
+            label="Note from your account manager"
+            optional
+            rows={3}
+            maxLength={1000}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            hint="Printed on the PDF as you write it, in Thai or English. Leave it empty to send the draft as it is. It can’t be changed after sending."
+          />
+        )}
+        {failure && (
+          <Alert tone="danger" title="Not sent" role="alert">
+            {failure}
+          </Alert>
+        )}
+      </div>
+    </Dialog>
+  );
+}

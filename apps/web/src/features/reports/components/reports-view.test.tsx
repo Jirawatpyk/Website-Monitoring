@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ReportRow, ReportsPage } from '../page-data';
+import { sendView } from '../send-state';
 import { ReportsView } from './reports-view';
 
 const push = vi.fn();
@@ -10,7 +11,28 @@ const actions = vi.hoisted(() => ({ setScheduledReport: vi.fn() }));
 vi.mock('../actions', () => actions);
 
 // S20, boards Reports / MReports (spec §42): sample rows are made up for the test.
-const row = (over: Partial<ReportRow> = {}): ReportRow => ({
+const row = (over: Partial<ReportRow> = {}): ReportRow => {
+  const status = over.status ?? 'draft';
+  return {
+    ...base(over),
+    // S20b: the signed-in Admin; a draft whose outage has no root cause yet
+    send:
+      over.send ??
+      sendView({
+        monthKey: status === 'running' ? '2026-11' : '2026-10',
+        running: status === 'running',
+        now: new Date('2026-11-22T06:03:00Z'),
+        delivery: 'am',
+        autoSince: null,
+        draft: status === 'not_drafted' ? null : status === 'unreadable' ? 'unreadable' : 'ok',
+        needsRootCause: over.needsRootCause ?? true,
+        sends: [],
+        canAct: true,
+        contacts: ['ops@ba.test'],
+      }),
+  };
+};
+const base = (over: Partial<ReportRow>): Omit<ReportRow, 'send'> => ({
   clientId: 'c1',
   client: 'Bangkok Airways',
   sites: 2,
@@ -24,6 +46,9 @@ const row = (over: Partial<ReportRow> = {}): ReportRow => ({
   tier1: true,
   status: 'draft',
   delivery: 'am',
+  contacts: ['ops@ba.test'],
+  version: '2026-11-01T00:00:00.000Z',
+  changedNote: null,
   ...over,
 });
 
@@ -62,7 +87,7 @@ describe('ReportsView', () => {
   it('a card opens the sheet with the figures, Open PDF and Send off with its reason; closing returns focus', async () => {
     render(<ReportsView data={page()} asOf="Sun 22 Nov 13:03" now="2026-11-22T06:03:00.000Z" canOpen />);
     const ba = card(
-      /^Bangkok Airways, Tier 1, uptime 99\.97%, down 26 min, 2 incidents, report Draft ready, needs root cause/,
+      /^Bangkok Airways, Tier 1, uptime 99\.97%, down 26 min, 2 incidents, report Draft, AM sends, needs root cause/,
     );
     fireEvent.click(ba);
     const sheet = screen.getByRole('dialog');
@@ -74,7 +99,7 @@ describe('ReportsView', () => {
       '/api/reports/c1/2026-10',
     );
     expect(within(sheet).getByRole('button', { name: 'Send' })).toBeDisabled();
-    expect(sheet).toHaveTextContent('Sending from here comes later');
+    expect(sheet).toHaveTextContent('Can’t send: an incident still needs a root cause.');
     fireEvent.keyDown(sheet, { key: 'Escape' });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));

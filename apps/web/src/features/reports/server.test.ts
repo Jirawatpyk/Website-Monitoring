@@ -299,7 +299,12 @@ describe('loadReportsPage', () => {
       status: 'not_drafted',
       down: '11 min',
     });
-    expect(page.tiles.map((t) => t.label)).toEqual(['Uptime · Oct 2026', 'Downtime', 'Incidents']);
+    expect(page.tiles.map((t) => t.label)).toEqual([
+      'Uptime · Oct 2026',
+      'Downtime',
+      'Incidents',
+      'Reports sent',
+    ]);
     expect(page.tiles[2]!.caption).toBe('1 outage');
   });
 

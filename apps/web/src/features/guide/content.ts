@@ -868,9 +868,9 @@ function drafts(f: GuideFacts): Draft[] {
     title: 'Reports & client status page',
     summary: 'Uptime reports, the daily digest, the weekly summary and how uptime is counted',
     keywords:
-      'report reports pdf monthly digest weekly summary uptime target status page client outage degraded root cause',
+      'report reports pdf monthly digest weekly summary uptime target status page client outage degraded root cause send resend contacts am note automatic',
     roles: ['Stakeholder', 'Admin'],
-    lede: 'The monthly client reports, what the daily digest and the weekly summary tell you, and how uptime is counted. Sending reports to clients and the client status page aren’t in DxT Monitor yet.',
+    lede: 'The monthly client reports and how they reach the client, what the daily digest and the weekly summary tell you, and how uptime is counted. The client status page isn’t in DxT Monitor yet.',
     blocks: [
       {
         kind: 'bullets',
@@ -885,11 +885,23 @@ function drafts(f: GuideFacts): Draft[] {
           ),
           B(
             'Needs root cause',
-            'marks a report with a client-visible incident that has no root cause yet: add it on the incident before the report goes to the client.',
+            'marks a report with a client-visible incident that has no root cause yet: it can’t be sent, by hand or automatically, until the incident has one.',
           ),
           B(
             'Open PDF:',
-            'Admins, Responders and Stakeholders open or download a client’s PDF; Viewers see the figures only. Sending from DxT Monitor comes later — for now email the PDF to the client yourself.',
+            'Admins, Responders and Stakeholders open or download a client’s PDF; Viewers see the figures only.',
+          ),
+          B(
+            'Sending:',
+            'an Admin sets each client’s report contacts (up to 5) and how it goes on Settings › Organisation. “Sent monthly” clients get it by email at 09:00 on the 1st, or as soon as the last root cause is in. For the others the client’s AM (or an Admin) presses Send, can add a note in Thai or English that is printed on the PDF, and the AM is copied in. Resend sends the same file again.',
+          ),
+          B(
+            'A sent report doesn’t change:',
+            'if its figures move later (a false alarm marked), the page says so and the client keeps the copy they got.',
+          ),
+          B(
+            'Scheduled reports:',
+            'an Admin can switch the daily digest, the weekly summary or the monthly client reports off on the Reports page; it takes effect at once.',
           ),
           B('Daily digest at 09:00', 'posts to the DxT Website Reports Space, not the Alerts Space.'),
           B(

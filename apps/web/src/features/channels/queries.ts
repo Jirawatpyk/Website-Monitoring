@@ -85,13 +85,15 @@ export async function loadChannels(
     db
       .from('notifications')
       .select(
-        `id, channel, template, status, attempts, created_at, hold_until, sent_at,
+        `id, channel, template, status, attempts, created_at, hold_until, sent_at, client_report_send_id,
          incident:incidents(number), report:reports(kind, addressing:email->addressing), event:oncall_events(kind, tester:profiles!oncall_events_user_id_fkey(display_name)),
          person:profiles(display_name)`,
       )
       .gte('created_at', dayStart)
       // The log's own rows, filtered in SQL so a busy day's other messages can't crowd them out.
-      .or('incident_id.not.is.null,report_id.not.is.null,oncall_event_id.not.is.null,attempts.gt.1')
+      .or(
+        'incident_id.not.is.null,report_id.not.is.null,oncall_event_id.not.is.null,client_report_send_id.not.is.null,attempts.gt.1',
+      )
       .order('created_at', { ascending: false })
       .limit(200),
     // The SQL cooldown reads the event's time; its message is queued in the same transaction.
@@ -165,6 +167,7 @@ export async function loadChannels(
       sentAt: n.sent_at,
       incidentNumber: n.incident?.number ?? null,
       reportKind: (n.report?.kind as 'daily' | 'weekly' | undefined) ?? null,
+      clientReport: n.client_report_send_id !== null,
       oncallKind: n.event?.kind ?? null,
       chatTo: n.event?.tester?.display_name ?? null,
       to: n.person?.display_name ?? null,

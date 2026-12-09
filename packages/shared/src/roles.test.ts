@@ -4,22 +4,21 @@ import { gainsLoses, roleDiff } from './roles';
 const STAFF = ['admin', 'responder', 'stakeholder', 'viewer'] as const;
 
 describe('roleDiff — the role-change email lists (spec §34, D-062 item 13)', () => {
-  it('Nok Responder → Stakeholder (the board)', () => {
+  // D-083 item 3: a Responder AM sends its clients' reports too, so the board's "now" line is gone.
+  it('Nok Responder → Stakeholder (the board, less the client reports line since D-083)', () => {
     expect(roleDiff('responder', 'stakeholder', { managesClients: false })).toEqual({
-      now: ['Send client reports for clients where you’re Site AM (none yet)'],
+      now: [],
       noLonger: [
         'Acknowledge or resolve incidents on your sites',
         'Schedule maintenance or mute your sites',
         'Mark client updates, except for clients where you’re Site AM',
       ],
-      keep: 'The dashboard and history, alerts and digests, uptime reports',
+      keep: 'The dashboard and history, alerts and digests, uptime reports, client reports',
     });
   });
 
-  it('a Site AM made Stakeholder: no "(none yet)"', () => {
-    expect(roleDiff('responder', 'stakeholder', { managesClients: true }).now).toEqual([
-      'Send client reports for clients where you’re Site AM',
-    ]);
+  it('a Site AM made Stakeholder keeps sending their clients’ reports (D-083 item 3)', () => {
+    expect(roleDiff('responder', 'stakeholder', { managesClients: true }).now).toEqual([]);
   });
 
   it('Arm Responder → Admin (the board, plus client updates on every site)', () => {

@@ -1,6 +1,7 @@
 import 'server-only';
 import type { DbClient } from '@dxt/db';
 import { DROP_EVENT_TYPES, bangkokMonth, type Span } from '@dxt/engine';
+import type { SendRecord } from './send-state';
 import type { Tier } from '@dxt/shared';
 import { maintenanceSpansBySite } from '@/features/sites/server';
 import { fetchAllPages } from '@/lib/csv';
@@ -220,13 +221,71 @@ export interface StoredDraft {
  * Each client's report delivery (S20b, D-083). Until `migrate-production` adds it (the deploy runs
  * first) null, and the page words no delivery.
  */
-export async function loadDeliveries(db: DbClient): Promise<Map<string, 'auto' | 'am'> | null> {
-  const { data, error } = await db.from('clients').select('id, report_delivery').eq('is_internal', false);
+export interface ClientDelivery {
+  delivery: 'auto' | 'am';
+  autoSince: string | null;
+  amUserId: string | null;
+}
+
+export async function loadDeliveries(db: DbClient): Promise<Map<string, ClientDelivery> | null> {
+  const { data, error } = await db
+    .from('clients')
+    .select('id, report_delivery, report_auto_since, am_user_id')
+    .eq('is_internal', false);
   if (error) {
     console.error(JSON.stringify({ event: 'report_delivery_unreadable', code: error.code }));
     return null;
   }
-  return new Map(data.map((c) => [c.id, c.report_delivery === 'auto' ? 'auto' : 'am']));
+  return new Map(
+    data.map((c) => [
+      c.id,
+      {
+        delivery: c.report_delivery === 'auto' ? 'auto' : 'am',
+        autoSince: c.report_auto_since,
+        amUserId: c.am_user_id,
+      },
+    ]),
+  );
+}
+
+/** The sends of these reports, without addresses (S20b; every staff role reads them). Empty before the table exists. */
+export async function loadSends(
+  db: DbClient,
+  reportIds: readonly string[],
+): Promise<Map<string, SendRecord[]>> {
+  const out = new Map<string, SendRecord[]>();
+  if (!reportIds.length) return out;
+  const { data, error } = await db
+    .from('client_report_sends')
+    .select(
+      'report_id, kind, delivered_at, failed_at, created_at, by:profiles!client_report_sends_sent_by_fkey(display_name)',
+    )
+    .in('report_id', [...reportIds]);
+  if (error) {
+    console.error(JSON.stringify({ event: 'report_sends_unreadable', code: error.code }));
+    return out;
+  }
+  for (const s of data) {
+    const list = out.get(s.report_id) ?? [];
+    list.push({
+      kind: s.kind === 'auto' || s.kind === 'resend' ? s.kind : 'manual',
+      deliveredAt: s.delivered_at,
+      failedAt: s.failed_at,
+      createdAt: s.created_at,
+      by: s.by?.display_name ?? null,
+    });
+    out.set(s.report_id, list);
+  }
+  return out;
+}
+
+/** Each client's report contacts this person may read (an Admin, or the client's AM); null when unreadable. */
+export async function loadContacts(db: DbClient): Promise<Map<string, string[]> | null> {
+  const { data, error } = await db.from('client_report_contacts').select('client_id, email').order('email');
+  if (error) return null;
+  const out = new Map<string, string[]>();
+  for (const c of data) out.set(c.client_id, [...(out.get(c.client_id) ?? []), c.email]);
+  return out;
 }
 
 interface DraftRow {

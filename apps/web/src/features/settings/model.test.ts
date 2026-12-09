@@ -258,7 +258,7 @@ describe('the role matrix (Users / MUsers)', () => {
       label: 'Acknowledge and resolve incidents',
       cell: 'Own sites (owner or backup) + Tier 1 when on call',
     });
-    expect(r.foot).toBe('Responder: 6 of 10 allowed. “Own” = only where they are owner, backup or Site AM.');
+    expect(r.foot).toBe('Responder: 7 of 10 allowed. “Own” = only where they are owner, backup or Site AM.');
     expect(roleRows('client').foot).toMatch(/^Client · Phase 3: 2 of 10/);
   });
 
@@ -266,7 +266,8 @@ describe('the role matrix (Users / MUsers)', () => {
     [
       'responder',
       'stakeholder',
-      ['Send client reports / edit AM note (own clients)'],
+      // D-083 item 3: a Responder AM sends its clients' reports already
+      [],
       // D-062 item 13: own sites → own clients is named too.
       [
         'Acknowledge and resolve incidents',
@@ -281,7 +282,7 @@ describe('the role matrix (Users / MUsers)', () => {
         'Acknowledge and resolve incidents (all sites)',
         'Mark client update / Not needed (all sites)',
         'Maintenance windows and mute (all sites)',
-        'Send client reports / edit AM note',
+        'Send client reports / edit AM note (all sites)',
         'Approve incident review',
         'Edit sites, monitors and escalation',
         'Manage users and roles',

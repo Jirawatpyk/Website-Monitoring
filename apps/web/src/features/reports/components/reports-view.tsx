@@ -31,15 +31,19 @@ import {
   IconPencil,
 } from '@jirawatpyk/aura-react/icons';
 import { monthLabel } from '../month';
+import { SEND_WORDS } from '../send-state';
 import { incidentsShort, REPORT_STATUS as STATUS, statusNote } from '../words';
 import type { ReportRow, ReportsPage } from '../page-data';
 import { deliveryMeta, scheduledCards } from '../scheduled';
 import { ScheduledReports } from './scheduled-reports';
+import { SendDialog } from './send-dialog';
 
-const STAT_ICONS = [<IconChartColumn key="u" />, <IconClock key="d" />, <IconBell key="i" />];
-
-/** Why Send is off (D-072 item 3; words settled on MReports, spec §42 item 8). */
-const SEND_OFF = 'Sending from here comes later — open the PDF and email it to the client yourself.';
+const STAT_ICONS = [
+  <IconChartColumn key="u" />,
+  <IconClock key="d" />,
+  <IconBell key="i" />,
+  <IconMail key="s" />,
+];
 
 /** Why a Viewer's Preview / Open PDF is off (PRD §3: Download uptime reports — Admin, Responder, Stakeholder). */
 const VIEW_ONLY = 'Viewers see the figures; opening the PDF is for Admins, Responders and Stakeholders.';
@@ -48,9 +52,13 @@ const RULE =
   'Tier 1 clients first. Incidents = what the client sees: Outage (a DOWN) and Degraded (a slow, key-page, regional or intermittent PROBLEM). SSL, domain, keyword and blocked-check PROBLEMs stay internal and aren’t counted. A report can’t go out while one of its incidents has no root cause.';
 
 function ReportCell({ r }: { r: ReportRow }) {
+  // S20b: where sending stands (D-083); S20's draft status while there is no draft to send.
+  const pill = r.send.pill ?? STATUS[r.status];
   return (
     <span className="flex flex-col items-start gap-1.5">
-      <StatusPill tone={STATUS[r.status].tone}>{STATUS[r.status].words}</StatusPill>
+      <StatusPill tone={pill.tone === 'ready' ? 'ready' : pill.tone === 'warning' ? 'warning' : 'neutral'}>
+        {pill.words}
+      </StatusPill>
       {r.needsRootCause && (
         <Badge tone="warning" variant="outline" icon={<IconPencil />}>
           Needs root cause
@@ -64,14 +72,14 @@ function ReportCell({ r }: { r: ReportRow }) {
 // that would print a PDF per visible row on every page view and use up the preview limit (CI, S20).
 const pdfHref = (r: ReportRow, month: string) => `/api/reports/${r.clientId}/${month}`;
 
-/** The reason Send is off, said in words wherever Send is (never only in a tooltip, §42 item 6). */
-function SendOff() {
+/** Why Send can't be pressed, in words wherever Send is (never only in a tooltip, §14.16, §42 item 6). */
+function SendOff({ reason, small }: { reason: string; small?: boolean }) {
   return (
-    <p className="m-0 flex gap-1.5 text-sm text-fg-secondary">
+    <p className={`m-0 flex gap-1.5 text-fg-secondary ${small ? 'text-xs' : 'text-sm'}`}>
       <span className="flex pt-0.5" aria-hidden>
         <IconInfo size="sm" />
       </span>
-      {SEND_OFF}
+      {reason}
     </p>
   );
 }
@@ -119,6 +127,8 @@ export function ReportsView({
   now,
   canOpen,
   canSwitch = false,
+  sender = '',
+  fromAddress = 'reports@',
 }: {
   data: ReportsPage;
   asOf: string;
@@ -126,6 +136,10 @@ export function ReportsView({
   now: string;
   /** Only an Admin switches the scheduled reports (D-083 item 8). */
   canSwitch?: boolean;
+  /** The signed-in person's name, for "sent as …" (D-083). */
+  sender?: string;
+  /** The reports sender's address. */
+  fromAddress?: string;
   /** Opening the PDF: Admins, Responders, Stakeholders; a Viewer sees the figures only (PRD §3 "Download uptime reports"). */
   canOpen: boolean;
 }) {
@@ -140,6 +154,13 @@ export function ReportsView({
   if (sheet && sheet !== last) setLast(sheet);
   const shown = sheet ?? last;
   const cards = useRef(new Map<string, HTMLButtonElement>());
+  const [sending, setSending] = useState<ReportRow | null>(null);
+  const [sendOpen, setSendOpen] = useState(0);
+  const openSend = (r: ReportRow) => {
+    setSheet(null);
+    setSendOpen((n) => n + 1);
+    setSending(r);
+  };
   const known = data.rows.filter((r) => r.delivery !== null);
   const autoClients = known.filter((r) => r.delivery === 'auto').map((r) => r.client);
   const delivery = known.length ? deliveryMeta(autoClients, known.length) : null;
@@ -204,7 +225,7 @@ export function ReportsView({
 
       {/* 2 + 1 on a phone, the third full width; 3 across from md (MReports, §42 item 2) */}
       <div
-        className={`grid grid-cols-2 gap-3 transition-opacity motion-reduce:transition-none md:grid-cols-3 md:gap-4 ${pending ? 'opacity-60' : ''}`}
+        className={`grid grid-cols-2 gap-3 transition-opacity motion-reduce:transition-none md:gap-4 ${data.tiles.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-3'} ${pending ? 'opacity-60' : ''}`}
         aria-busy={pending}
       >
         {data.tiles.map((t, i) => (
@@ -214,7 +235,7 @@ export function ReportsView({
             value={t.value}
             caption={t.caption}
             icon={STAT_ICONS[i]}
-            className={i === 2 ? 'max-md:col-span-2' : undefined}
+            className={i === 2 && data.tiles.length === 3 ? 'max-md:col-span-2' : undefined}
           />
         ))}
       </div>
@@ -339,12 +360,20 @@ export function ReportsView({
                             size="sm"
                             touchHeight
                             icon={<IconMail />}
-                            disabled
-                            title={SEND_OFF}
+                            disabled={!!r.send.reason}
+                            title={r.send.reason ?? undefined}
+                            onClick={() => openSend(r)}
+                            aria-label={`${r.send.action === 'resend' ? 'Resend' : 'Send'} — ${r.client}, ${monthLabel(data.month)}`}
                           >
-                            Send
+                            {r.send.action === 'resend' ? 'Resend' : 'Send'}
                           </Button>
                         </span>
+                        {/* the reason in words beside the button, not only in a tooltip (D-083 item 9) */}
+                        {r.send.reason && r.send.reason !== SEND_WORDS.notYours && (
+                          <span className="mt-1 block text-right text-xs text-fg-secondary">
+                            {r.send.reason}
+                          </span>
+                        )}
                       </Td>
                     </Tr>
                   ))}
@@ -352,10 +381,6 @@ export function ReportsView({
               </Table>
             </div>
 
-            {/* below xl the reason sits once above the list (§42 item 6) */}
-            <div className="xl:hidden">
-              <SendOff />
-            </div>
             <ul className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 md:grid-cols-2 xl:hidden">
               {data.rows.map((r) => (
                 <li key={r.clientId} className="flex">
@@ -366,7 +391,7 @@ export function ReportsView({
                       else cards.current.delete(r.clientId);
                     }}
                     onClick={() => setSheet(r)}
-                    aria-label={`${r.client}${r.tier1 ? ', Tier 1' : ''}, uptime ${r.uptime}, down ${r.down}, ${incidentsShort(r.incidents)}, report ${STATUS[r.status].words}${r.needsRootCause ? ', needs root cause' : ''}. Show details`}
+                    aria-label={`${r.client}${r.tier1 ? ', Tier 1' : ''}, uptime ${r.uptime}, down ${r.down}, ${incidentsShort(r.incidents)}, report ${(r.send.pill ?? STATUS[r.status]).words}${r.needsRootCause ? ', needs root cause' : ''}. Show details`}
                     className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-aura-lg border border-border-default bg-bg-surface py-3 pr-2.5 pl-3.5 text-left text-fg-primary hover:bg-bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                   >
                     <span className="flex min-w-0 grow flex-col gap-1.5">
@@ -396,10 +421,24 @@ export function ReportsView({
         {data.rows.length > 0 && (
           <div className="flex flex-col gap-1 max-xl:hidden">
             {!canOpen && <p className="m-0 text-sm text-fg-secondary">{VIEW_ONLY}</p>}
-            <SendOff />
+            {data.rows.every((r) => r.send.reason === SEND_WORDS.notYours) && (
+              <SendOff reason={SEND_WORDS.notYours} />
+            )}
           </div>
         )}
       </section>
+
+      {sending && (
+        <SendDialog
+          key={sendOpen}
+          open={sending !== null}
+          row={sending}
+          month={data.month}
+          sender={sender}
+          fromAddress={fromAddress}
+          onClose={() => setSending(null)}
+        />
+      )}
 
       <ScheduledReports
         cards={scheduledCards(data.switches, autoClients, known.length, new Date(now))}
@@ -423,9 +462,10 @@ export function ReportsView({
         {shown && (
           <div className="flex flex-col gap-3">
             <ReportCell r={shown} />
-            {statusNote(shown.status, data.month) && (
+            {(!shown.send.pill || shown.status === 'running') && statusNote(shown.status, data.month) && (
               <p className="m-0 text-sm text-fg-secondary">{statusNote(shown.status, data.month)}</p>
             )}
+            {shown.changedNote && <p className="m-0 text-sm text-fg-secondary">{shown.changedNote}</p>}
             <dl className="m-0 flex flex-col text-sm">
               {[
                 ['Uptime', shown.uptime],
@@ -467,10 +507,16 @@ export function ReportsView({
                 <p className="m-0 text-xs text-fg-secondary">{VIEW_ONLY}</p>
               </>
             )}
-            <Button variant="secondary" fullWidth icon={<IconMail />} disabled>
-              Send
+            <Button
+              variant="primary"
+              fullWidth
+              icon={<IconMail />}
+              disabled={!!shown.send.reason}
+              onClick={() => openSend(shown)}
+            >
+              {shown.send.action === 'resend' ? 'Resend' : 'Send'}
             </Button>
-            <SendOff />
+            {shown.send.reason && <SendOff reason={shown.send.reason} small />}
           </div>
         )}
       </Dialog>
