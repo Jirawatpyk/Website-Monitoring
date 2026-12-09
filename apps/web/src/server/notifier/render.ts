@@ -102,7 +102,10 @@ function restartOf(
       Date.parse(x.at) === at &&
       contextOf(x.payload).ladderRestarted === true,
   );
-  const p = e ? contextOf(e.payload) : {};
+  // The words name the new cause only while it is still the incident's cause: one that cleared (back to
+  // the expiry, or another cause since) isn't "new cause: Keyword" any more (advisor, 9 Dec).
+  if (!e || contextOf(e.payload).trigger !== i.trigger) return null;
+  const p = contextOf(e.payload);
   const label = (t: unknown, fallback: string) =>
     typeof t === 'string' && t in TRIGGER_LABELS ? TRIGGER_LABELS[t as Trigger] : fallback;
   return {

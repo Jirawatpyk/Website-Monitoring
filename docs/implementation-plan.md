@@ -43,7 +43,7 @@
 | S19 | Go-live readiness: UAT, game day, parallel run | 2 | M | — | S10–S18 | buffer + 2-week run | In progress |
 | G2 | **Team go-live gate** | 2 | — | — | S19 | end 5 + run (≈ 18–20 Nov; re-baselined 21 Nov: ≈ Fri 27 Nov, D-071) | Todo |
 | S20 | Uptime reports & monthly PDF | 3 · P2 | L | FR-15 | G2 (waived, D-072) | 6 | Done |
-| S20b | Client report sending | 3 · P2 | M | FR-15 | S20, G2 | 7 | Todo |
+| S20b | Client report sending | 3 · P2 | M | FR-15 | S20, G2 (waived, D-082) | 7 | Todo |
 | S20c | PROBLEM ladder restarts from L0 on a new cause | 3 · P1 | M | — | S13 | 7 | In progress |
 | S21 | Client status page | 3 · P2 | L | FR-16 | S20 | 7 | Todo |
 | S22 | Post-incident review | 3 · P2 | M | FR-18 | G2 | 8 | Todo |
@@ -821,7 +821,7 @@ Re-measure after S06 / S06b (the first slices heavy on screens) and adjust if sc
   - The three switches (daily digest, weekly summary, monthly client report) and the "Reports sent" stat.
   - A sent draft is frozen: the drafts cron stops refreshing it (D-073 item 13).
 - **Boards:** none of its own (Reports, MReports).
-- **Depends on:** S20, G2.
+- **Depends on:** S20, G2 (waived 9 Dec 2026, D-082).
 - **Done when:**
   1. A manual send and an automatic send reach a test contact with the PDF attached; each writes an audit row; Resend says it is a second copy.
   2. A report with a client-visible incident and no root cause can't be sent, by hand or on the 1st (D-073 item 7).

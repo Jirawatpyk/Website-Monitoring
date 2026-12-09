@@ -733,6 +733,24 @@ describe('render — a restarted PROBLEM ladder (S20c)', () => {
     restart: '2026-09-22T07:02:00Z',
   };
 
+  it('the new cause cleared since (back to SSL): L1 no longer calls it the new cause', () => {
+    const back = { ...restarted, trigger: 'ssl' as const, state: 'escalated' as const, escalation_level: 1 };
+    const m = renderChat(row('step_fired', ctxL1), back, appUrl, new Date('2026-09-22T08:02:01Z'))!;
+    expect(m.text).not.toContain('(new cause)');
+    const email = renderEmail(
+      row(
+        'step_fired',
+        { ...ctxL1, asFyi: false },
+        { channel: 'email', user_id: 'u-ploy', created_at: '2026-09-22T08:02:01Z' },
+      ),
+      back,
+      { id: 'u-ploy', email: 'ploy@example.test', display_name: 'Ploy' },
+      appUrl,
+      thread,
+    )!;
+    expect(email.text).not.toContain('new cause');
+  });
+
   it('Chat: STILL PROBLEM names the new cause (message-checker M3)', () => {
     const m = renderChat(
       row('step_fired', ctxL1),

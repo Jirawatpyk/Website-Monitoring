@@ -187,7 +187,10 @@ begin
                     -- …and only once the current ladder's first step has gone (engine re-review R1, R2:
                     -- a restart at exactly the due minute, or overnight while Tier 2–3 timers wait).
                     or (p_round_at >= v_prev_restart + make_interval(mins => coalesce(v_l1_delay, 0))
-                        and (v_level >= 1 or not exists (
+                        -- An ack set aside by this call stopped that ladder (it was given back on the
+                        -- way to the expiry): its clock was waiting, not counting, so it may restart
+                        -- (advisor, 9 Dec — else L1 fires at once, wording acknowledged time).
+                        and (v_level >= 1 or v_expiry_ack or not exists (
                           select 1 from jsonb_array_elements(
                             (select escalation_plan -> 'steps' from public.incidents where id = p_incident_id)) s
                           where (s ->> 'level')::int > 0))));
