@@ -4,7 +4,7 @@
 -- email row and the audit rows.
 begin;
 \ir _helpers.psql
-select plan(44);
+select plan(46);
 
 select tests.clear_sites();
 update public.profiles set is_active = false where true;
@@ -194,6 +194,18 @@ select throws_ok(format($$insert into public.client_report_sends (report_id, kin
   values (%L, 'auto', '{x@y.test}', 'x')$$, pg_temp.rid('Beta pgTAP')), '23505', null, 'one automatic send per report');
 select ok((select frozen_at is not null from public.client_reports where id = pg_temp.rid('Beta pgTAP')),
   'an automatic send freezes the report too');
+
+-- A send that failed for good can be tried again at once ("Send failed — try again"), by the AM, a Responder.
+set local role service_role;
+update public.notifications set status = 'failed'
+  where client_report_send_id = (select s.id from public.client_report_sends s where s.report_id = pg_temp.rid('Beta pgTAP'));
+reset role;
+select ok((select failed_at is not null from public.client_report_sends where report_id = pg_temp.rid('Beta pgTAP')),
+  'the failed email row fails the send');
+select tests.authenticate_as(pg_temp.uid('arm'));
+select lives_ok(format($$select public.send_client_report(%L, 'manual')$$, pg_temp.rid('Beta pgTAP')),
+  'the AM (a Responder) sends it again straight away');
+reset role;
 
 -- No contacts: never sent.
 update public.client_report_sends set delivered_at = now(), created_at = now() - interval '1 hour' where delivered_at is null;

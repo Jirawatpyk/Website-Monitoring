@@ -294,7 +294,8 @@ begin
     raise exception 'It is being sent now — wait a minute' using errcode = '22023', hint = 'sending';
   end if;
   if exists (select 1 from public.client_report_sends s
-             where s.report_id = v.id and s.created_at > now() - interval '10 minutes') then
+             where s.report_id = v.id and s.failed_at is null
+               and s.created_at > now() - interval '10 minutes') then
     raise exception 'It was sent a few minutes ago — try again later' using errcode = '22023', hint = 'too_soon';
   end if;
   if p_kind = 'manual' and v_delivered then

@@ -2,8 +2,9 @@
 /**
  * S20b (D-083) on the LOCAL Supabase stack, end to end: the drafts cron at 09:00 on the 1st makes a
  * client's draft (a file per print), then sends it automatically to its report contacts, once; the
- * notifier attaches the stored PDF, copies the AM in and marks the send delivered; a client whose
- * report has an incident without a root cause is held (Done-when 1 automatic, Done-when 2 on the 1st).
+ * notifier attaches the stored PDF, copies the AM in and marks the send delivered (Done-when 1, the
+ * automatic half). The root-cause hold on the 1st (Done-when 2) is pgTAP's (`client_report_sending.test.sql`)
+ * and the drafts cron's unit test.
  * Run with `pnpm --filter @dxt/web test:int` (CI: the `db` job). Local URLs only.
  */
 import { createClient } from '@supabase/supabase-js';
