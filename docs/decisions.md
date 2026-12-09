@@ -144,6 +144,8 @@ Decisions that settle a conflict between the PRD and the design spec, a conflict
    - On desktop a disabled Send also shows its reason as text under the row's buttons, not only in a tooltip (§14.16; §42 item 6).
    - Desktop dialog titles say "…report to <client>?" with the button "Send report" / "Resend report". The phone uses its board's shorter forms.
    - A manual send's pill reads "Sent by <name> <day>".
+   - The Daily digest switch's note reads "Next today / tomorrow 09:00 · switching off takes effect now" instead of the board's "Last sent today 09:00": the sent time lives in `reports` (Admin-read), and the next run is what every role can be told. The board's "Overall X/17" sample count isn't printed.
+   - The client report contacts are edited in a dialog from a pencil on each Clients row (from md, Admins), with one address per line; the Organisation board draws the column read-only.
 
 ## D-073 — How the monthly report counts (S20)
 

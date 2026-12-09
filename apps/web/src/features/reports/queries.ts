@@ -209,7 +209,6 @@ export interface StoredDraft {
   figures: ReportFigures | null;
 }
 
-/** The drafts stored for a month (`client_reports`, D-073 item 11). */
 /**
  * Each client's report delivery (S20b, D-083). Until `migrate-production` adds it (the deploy runs
  * first) null, and the page words no delivery.
@@ -223,6 +222,7 @@ export async function loadDeliveries(db: DbClient): Promise<Map<string, 'auto' |
   return new Map(data.map((c) => [c.id, c.report_delivery === 'auto' ? 'auto' : 'am']));
 }
 
+/** The drafts stored for a month (`client_reports`, D-073 item 11). */
 export async function loadDrafts(
   db: DbClient,
   monthKey: string,
