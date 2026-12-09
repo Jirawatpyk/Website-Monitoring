@@ -148,27 +148,53 @@ export function hoursDiff(
   ];
 }
 
+export type ReportDelivery = 'auto' | 'am';
+
 export interface OrgClient {
+  id: string;
   name: string;
   internal: boolean;
   amName: string | null;
   language: 'en' | 'th';
   sites: readonly string[];
+  /** How its monthly report goes (D-083); null until `migrate-production` adds the setting. */
+  delivery: ReportDelivery | null;
+  /** Its report contacts (Admins read them). */
+  contacts: readonly string[];
 }
 
+export type ReportBadge = 'auto' | 'am' | 'internal';
+
+/** The Organisation board's Monthly report badges (D-083). */
+export const REPORT_BADGE: Record<ReportBadge, { words: string; tone: 'success' | 'neutral' }> = {
+  auto: { words: 'Sent monthly', tone: 'success' },
+  am: { words: 'Draft, AM sends', tone: 'neutral' },
+  internal: { words: 'Internal — none', tone: 'neutral' },
+};
+
 export interface ClientRow {
+  id: string;
   name: string;
   sitesLine: string;
   count: number;
   am: string;
   language: string;
+  /** null until the setting exists (the column shows nothing and Edit waits). */
+  report: ReportBadge | null;
+  contactsLine: string;
+  /** What the Edit dialog starts from; null for an internal client (it gets no report). */
+  edit: { delivery: ReportDelivery; language: 'en' | 'th'; contacts: readonly string[] } | null;
 }
 
-/** The Clients table (board, minus Monthly report and Status page until S20 / S21; D-069). */
+const contactsLine = (n: number) =>
+  n === 0 ? 'No report contacts' : n === 1 ? '1 report contact' : `${n} report contacts`;
+
+/** The Clients table (board, minus Status page until S21; D-069; Monthly report S20b, D-083). */
 export function clientRows(clients: readonly OrgClient[]): ClientRow[] {
   return [...clients]
     .sort((a, b) => Number(a.internal) - Number(b.internal) || a.name.localeCompare(b.name))
     .map((c) => ({
+      id: c.id,
       name: c.name,
       sitesLine: !c.sites.length
         ? 'No sites yet'
@@ -178,7 +204,43 @@ export function clientRows(clients: readonly OrgClient[]): ClientRow[] {
       count: c.sites.length,
       am: c.internal ? '—' : (c.amName ?? 'No AM'),
       language: c.internal ? '—' : c.language.toUpperCase(),
+      report: c.internal ? 'internal' : c.delivery,
+      contactsLine: c.internal || !c.delivery ? '' : contactsLine(c.contacts.length),
+      edit:
+        c.internal || !c.delivery
+          ? null
+          : { delivery: c.delivery, language: c.language, contacts: c.contacts },
     }));
+}
+
+export const MAX_REPORT_CONTACTS = 5;
+
+/** The contacts box: one address per line (commas and spaces split too), trimmed, lower-cased, once each. */
+export function parseContacts(text: string): string[] {
+  return [
+    ...new Set(
+      text
+        .split(/[\s,;]+/)
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+/** Says what a delivery change does (D-083 item 2): automatic only from the month that is running now. */
+export function deliveryEffect(
+  before: ReportDelivery,
+  after: ReportDelivery,
+  runningMonth: string,
+  firstOfNext: string,
+): string {
+  if (after === 'am')
+    return before === 'auto'
+      ? 'Nothing goes out by itself any more — the AM reviews each draft and sends it.'
+      : 'Each month’s draft waits for the AM to review and send it.';
+  return before === 'auto'
+    ? 'The report keeps going out by itself at 09:00 on the 1st.'
+    : `From the ${runningMonth} report, it goes out by itself at 09:00 on ${firstOfNext}. Earlier months are never sent automatically.`;
 }
 
 /**

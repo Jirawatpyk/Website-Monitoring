@@ -1,7 +1,7 @@
 import { FORBIDDEN_GROUP_IDS, HOLIDAY_KINDS } from '@dxt/shared';
 import { z } from 'zod';
 import { HOLIDAY_NAME_MAX } from './holidays';
-import { DAY_SET_LABELS, TIME_OPTIONS, type DaySet } from './model';
+import { DAY_SET_LABELS, MAX_REPORT_CONTACTS, TIME_OPTIONS, type DaySet } from './model';
 
 const time = z.string().refine((t) => TIME_OPTIONS.includes(t), 'Pick a time between 06:00 and 22:00');
 
@@ -61,3 +61,20 @@ export type RemovePhraseInput = z.input<typeof removePhraseSchema>;
 // ── Weekly summary recipients (D-080) ───────────────────────────────────────
 export const setWeeklySchema = z.object({ userId: z.uuid(), on: z.boolean(), note: changeNote });
 export type SetWeeklyInput = z.input<typeof setWeeklySchema>;
+
+// ── Client report settings (S20b, D-083) ────────────────────────────────────
+export const setReportSettingsSchema = z
+  .object({
+    clientId: z.uuid(),
+    delivery: z.enum(['auto', 'am']),
+    language: z.enum(['en', 'th']),
+    emails: z
+      .array(z.email({ error: (i) => `That isn’t an email address: ${String(i.input)}` }).max(254))
+      .max(MAX_REPORT_CONTACTS, `A client can have up to ${MAX_REPORT_CONTACTS} report contacts.`),
+    note: changeNote,
+  })
+  .refine((s) => s.delivery === 'am' || s.emails.length > 0, {
+    message: 'Add a report contact before sending automatically.',
+    path: ['emails'],
+  });
+export type SetReportSettingsInput = z.input<typeof setReportSettingsSchema>;

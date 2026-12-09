@@ -275,6 +275,31 @@ describe('sidesOf', () => {
     expect(categoryOf('organisation.response_hours')).toBe('Config');
   });
 
+  it('client report settings and the scheduled-report switches read as words (S20b, D-083)', () => {
+    expect(
+      sidesOf(
+        'client.report_settings',
+        { delivery: 'am', language: 'en', contacts: [] },
+        { delivery: 'auto', language: 'th', contacts: ['cto@acme.test', 'ops@acme.test'], note: 'Signed' },
+        names,
+      ),
+    ).toEqual({
+      before: 'Draft, AM sends · EN · no contacts',
+      after: 'Sent monthly · TH · cto@acme.test, ops@acme.test · “Signed”',
+      struck: true,
+    });
+    expect(
+      sidesOf(
+        'organisation.scheduled_report',
+        { report: 'monthly', on: true },
+        { report: 'monthly', on: false },
+        names,
+      ),
+    ).toEqual({ before: 'Monthly client report on', after: 'off', struck: true });
+    expect(categoryOf('client.report_settings')).toBe('Config');
+    expect(categoryOf('organisation.scheduled_report')).toBe('Config');
+  });
+
   it('escalation shows only the step that changed, and the note (review H1)', () => {
     const s = sidesOf(
       'escalation.update',
