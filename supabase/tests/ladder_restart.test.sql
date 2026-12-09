@@ -7,7 +7,7 @@
 --     a mute (p_notify false), a DOWN incident. (An ack that stands: new_cause.test.sql.)
 begin;
 \ir _helpers.psql
-select plan(37);
+select plan(50);
 
 select tests.clear_sites();
 update public.profiles set is_active = false where role = 'admin';
@@ -197,6 +197,69 @@ reset role;
 select is((select state::text from public.incidents where id = (select id from inc where name = 'q')), 'unacked',
   'Unacked: the only step that paged anyone (the SSL L1) belongs to the first ladder');
 update public.incidents set state = 'resolved', resolved_at = now() where id = (select id from inc where name = 'q');
+
+-- ── At most one restart per L1 delay (Tao, 9 Dec; engine review H1) ───────
+insert into inc values
+  ('r', public.engine_open_incident('00000000-0000-0000-0000-0000000000b1', null, 'ssl', 'problem',
+     now() - interval '2 hours', now() - interval '2 hours', now() - interval '2 hours', '{}', true));
+update public.incidents set escalation_level = 1, state = 'escalated' where id = (select id from inc where name = 'r');
+set local role service_role;
+select ok(public.engine_new_cause_incident((select id from inc where name = 'r'), null, 'slow', now(),
+  '{"summary": "slow, p50 4.2 s"}', true), 'slow takes over: restart');
+reset role;
+update public.notifications set status = 'sent', sent_at = now()
+  where incident_id = (select id from inc where name = 'r') and template = 'problem_again';
+set local role service_role;
+select ok(public.engine_cause_back_incident((select id from inc where name = 'r'), null, 'ssl', now() + interval '4 minutes', '{}'),
+  'one fast round: back to the SSL');
+select ok(public.engine_new_cause_incident((select id from inc where name = 'r'), null, 'slow', now() + interval '5 minutes',
+  '{"summary": "slow, p50 4.8 s"}', true), 'slow again 5 min later, other words (its reply goes)');
+reset role;
+select is(
+  (select ladder_restarted_at = now() from public.incidents where id = (select id from inc where name = 'r')),
+  true, 'no second restart inside L1''s 60 min: L1 still comes due 60 min after the first');
+update public.notifications set status = 'sent', sent_at = now()
+  where incident_id = (select id from inc where name = 'r') and template = 'problem_again';
+set local role service_role;
+select ok(public.engine_cause_back_incident((select id from inc where name = 'r'), null, 'ssl', now() + interval '6 minutes', '{}'),
+  'back to the SSL');
+select ok(public.engine_new_cause_incident((select id from inc where name = 'r'), null, 'slow', now() + interval '61 minutes',
+  '{"summary": "slow, p50 5.1 s"}', true), 'slow again an hour later');
+reset role;
+select is(
+  (select ladder_restarted_at = now() + interval '61 minutes' from public.incidents where id = (select id from inc where name = 'r')),
+  true, 'past L1''s delay it may restart again');
+update public.incidents set state = 'resolved', resolved_at = now() where id = (select id from inc where name = 'r');
+
+-- ── The reply never went: going back to the expiry undoes the restart (Tao, 9 Dec; engine review M2) ─
+insert into inc values
+  ('u', public.engine_open_incident('00000000-0000-0000-0000-0000000000b1', null, 'ssl', 'problem',
+     now() - interval '2 hours', now() - interval '2 hours', now() - interval '2 hours', '{}', true));
+update public.incidents set escalation_level = 1, state = 'escalated' where id = (select id from inc where name = 'u');
+set local role service_role;
+select ok(public.engine_new_cause_incident((select id from inc where name = 'u'), null, 'keyword', now(),
+  '{"summary": "Forbidden words"}', true, p_hold_until => now() + interval '8 hours'),
+  'a keyword at night: the reply is held for the opening, the ladder restarts');
+reset role;
+select is((select state::text || ' L' || escalation_level from public.incidents where id = (select id from inc where name = 'u')),
+  'unacked L0', 'restarted');
+set local role service_role;
+select ok(public.engine_cause_back_incident((select id from inc where name = 'u'), null, 'ssl', now() + interval '30 minutes', '{}'),
+  'the keyword clears before the opening');
+reset role;
+select is(
+  (select state::text || ' L' || escalation_level || ' ' || coalesce(ladder_restarted_at::text, 'none')
+   from public.incidents where id = (select id from inc where name = 'u')),
+  'escalated L1 none', 'the team never heard of it: the restart is undone (level, state and clock as before)');
+select is(
+  (select (payload ->> 'restartUndone')::boolean from public.incident_events
+   where incident_id = (select id from inc where name = 'u') and type = 'new_cause' and (payload ->> 'back')::boolean),
+  true, 'the timeline row says so');
+select is(
+  (select status::text from public.notifications
+   where incident_id = (select id from inc where name = 'u') and template = 'problem_again' and channel = 'google_chat'),
+  'cancelled', 'and the held reply never goes');
+update public.incidents set state = 'resolved', resolved_at = now() where id = (select id from inc where name = 'u');
 
 -- ── A mute, a DOWN incident ──────────────────────────────────────────────
 -- p_notify false (a mute with no alert out yet): the cause switches silently, nothing restarts.

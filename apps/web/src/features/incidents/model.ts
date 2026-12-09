@@ -1216,6 +1216,8 @@ export function timelineOf(
             [
               fromExpiry ? (was === 'ssl' ? 'SSL renewed' : `was ${label(was)}`) : `${label(was)} cleared`,
               midSentence(expiryNowWords(e.payload.detail, new Date(e.at))),
+              // S20c (Tao, 9 Dec): its reply never went, so the restart was undone.
+              e.payload.restartUndone === true ? 'escalation back where it was' : null,
               'no message sent',
             ]
               .filter(Boolean)

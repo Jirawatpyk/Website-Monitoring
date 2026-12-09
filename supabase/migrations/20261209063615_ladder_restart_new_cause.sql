@@ -66,6 +66,8 @@ declare
   v_level smallint;
   v_restart boolean := false;
   v_state_before public.incident_state;
+  v_prev_restart timestamptz;
+  v_l1_delay int;
 begin
   -- An incident on a PROBLEM drop whose cause is an expiry (a DOWN incident back up on SSL too, Tao
   -- 17 Nov), and only for a cause that isn't one.
@@ -79,8 +81,11 @@ begin
                and n.context ->> 'monitorUrl' is not distinct from p_context ->> 'monitorUrl'
                and n.context ->> 'summary' is not distinct from p_context ->> 'summary'
                and n.status <> 'cancelled' and n.created_at > now() - interval '30 minutes'),
-         i.acked_at, i.acked_by, i.escalation_level
-    into v_site_id, v_was, v_state, v_severity, v_column, v_expiry_ack, v_acked_at, v_acked_by, v_level
+         i.acked_at, i.acked_by, i.escalation_level, i.ladder_restarted_at,
+         (select (s ->> 'delayMin')::int from jsonb_array_elements(i.escalation_plan -> 'steps') s
+          where (s ->> 'level')::int = 1 limit 1)
+    into v_site_id, v_was, v_state, v_severity, v_column, v_expiry_ack, v_acked_at, v_acked_by, v_level,
+         v_prev_restart, v_l1_delay
   from public.incidents i
   where i.id = p_incident_id
     and p_trigger not in ('ssl', 'domain')
@@ -171,8 +176,12 @@ begin
   -- S20c (D-067 as amended, Tao 18 Nov / 9 Dec): the PROBLEM ladder restarts from L0 when the thread is
   -- told of the new cause and the incident waits for an ack — Unacked until the new L1 pages someone.
   -- A step or reminder still queued for the old cause is set aside.
+  -- Tao, 9 Dec (engine review H1): at most one restart per L1 delay — a cause that comes and goes can't
+  -- hold L1 off for ever; it fires within L1's delay of the first restart.
   v_restart := p_notify and not v_recent_chat and v_severity = 'problem'
-               and v_state in ('unacked', 'escalated');
+               and v_state in ('unacked', 'escalated')
+               and (v_prev_restart is null
+                    or p_round_at >= v_prev_restart + make_interval(mins => coalesce(v_l1_delay, 0)));
   if v_restart then
     update public.incidents
       set escalation_level = 0, ladder_restarted_at = p_round_at, state = 'unacked'
@@ -192,7 +201,9 @@ begin
                    'by', (select p.display_name from public.profiles p where p.id = v_acked_by)))
                else '{}'::jsonb end
             -- S20c: the timeline row says the ladder started again, and from which level.
-            || case when v_restart then jsonb_build_object('ladderRestarted', true, 'fromLevel', v_level)
+            -- …and what to put back if its reply never goes (engine review M2, Tao 9 Dec).
+            || case when v_restart then jsonb_build_object('ladderRestarted', true, 'fromLevel', v_level,
+                 'fromState', v_state_before, 'prevRestart', v_prev_restart)
                else '{}'::jsonb end
             -- Who it told at night (their later emails say why they get them).
             || case when exists (select 1 from public.profiles p where p.id = v_oncall and p.is_active)
@@ -681,6 +692,135 @@ begin
                now() + interval '5 minutes'),
       to_char(p_round_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), true);
   end if;
+
+  perform public.engine_write_monitors(v_site_id, p_round_at, p_monitors, p_status);
+  return true;
+end;
+$$;
+
+-- S20c (Tao, 9 Dec; engine review M2): going back to the expiry undoes a restart whose new-cause reply
+-- never went (held for response hours, then cancelled here). Body as 20261119013841 plus the marked parts.
+create or replace function public.engine_cause_back_incident(
+  p_incident_id uuid,
+  p_monitor_id uuid,
+  p_trigger public.incident_trigger,
+  p_round_at timestamptz,
+  p_context jsonb,
+  p_monitors jsonb default null,
+  p_status public.site_state default null
+)
+returns boolean
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_site_id uuid;
+  v_was public.incident_trigger;
+  v_state public.incident_state;
+  v_back jsonb;
+  -- S20c
+  v_restart_event jsonb;
+  v_undo boolean := false;
+begin
+  select site_id, coalesce(cause_trigger, trigger), state
+    into v_site_id, v_was, v_state
+  from public.incidents
+  where id = p_incident_id
+    and p_trigger in ('ssl', 'domain')
+    and coalesce(episode_severity, severity) = 'problem'
+    and state in ('unacked', 'escalated', 'acknowledged')
+    and (
+      -- Its cause was taken from an expiry (engine re-review H3: one that never had one recovers instead)…
+      (coalesce(cause_trigger, trigger) not in ('ssl', 'domain') and expiry_left)
+      -- …or it moves from one expiry to the other (Tao, 17 Nov: SSL renewed, the domain still due).
+      or (coalesce(cause_trigger, trigger) in ('ssl', 'domain') and coalesce(cause_trigger, trigger) <> p_trigger))
+  for update;
+
+  if v_site_id is null then
+    return false;
+  end if;
+
+  -- The ack of the expiry about to be given back (spec §40.5: "Acknowledgement given back").
+  select jsonb_build_object('at', i.expiry_ack_at, 'by', p.display_name)
+    into v_back
+  from public.incidents i
+  left join public.profiles p on p.id = i.expiry_ack_by
+  where i.id = p_incident_id and i.expiry_ack_at is not null and i.acked_at is null;
+
+  -- S20c (Tao, 9 Dec; engine review M2): the ladder restarted for the cause now clearing, and its reply
+  -- never went (still queued — held for response hours, or waiting for a retry; it is cancelled below).
+  -- The team never heard of that cause, so the restart is undone: level, state and clock as before it.
+  select e.payload into v_restart_event
+  from public.incident_events e
+  join public.incidents i on i.id = e.incident_id
+  where e.incident_id = p_incident_id and e.type = 'new_cause'
+    and coalesce((e.payload ->> 'ladderRestarted')::boolean, false)
+    and e.at = i.ladder_restarted_at
+  limit 1;
+  v_undo := v_restart_event is not null and exists (
+    select 1 from public.notifications n
+    join public.incidents i on i.id = n.incident_id
+    where n.incident_id = p_incident_id and n.channel = 'google_chat' and n.template = 'problem_again'
+      and coalesce((n.context ->> 'newCause')::boolean, false)
+      and n.dedupe_key = 'new_cause:' || to_char(i.ladder_restarted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+      and n.status = 'queued'
+      and n.attempts = (select count(*) from public.notification_attempts a where a.notification_id = n.id))
+    and not exists (
+      select 1 from public.notifications n
+      join public.incidents i on i.id = n.incident_id
+      where n.incident_id = p_incident_id and n.channel = 'google_chat' and n.template = 'problem_again'
+        and coalesce((n.context ->> 'newCause')::boolean, false)
+        and n.dedupe_key = 'new_cause:' || to_char(i.ladder_restarted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+        and n.status = 'sent');
+
+  update public.incidents
+    set trigger = case when severity = 'problem' then p_trigger else trigger end,
+        escalation_level = case when v_undo
+                                then coalesce((v_restart_event ->> 'fromLevel')::smallint, escalation_level)
+                                else escalation_level end,
+        ladder_restarted_at = case when v_undo then (v_restart_event ->> 'prevRestart')::timestamptz
+                                   else ladder_restarted_at end,
+        expiry_left = false,
+        cause_trigger = p_trigger,
+        -- Tao, 18 Nov: the ack of the expiry a new cause set aside comes back with the expiry.
+        acked_at = case when expiry_ack_at is not null and acked_at is null then expiry_ack_at else acked_at end,
+        acked_by = case when expiry_ack_at is not null and acked_at is null then expiry_ack_by else acked_by end,
+        state = case when expiry_ack_at is not null and acked_at is null then 'acknowledged'::public.incident_state
+                     -- S20c: an undone restart puts back the state it had (Escalated if L1 had paged).
+                     when v_undo then coalesce((v_restart_event ->> 'fromState')::public.incident_state, state)
+                     else state end,
+        monitor_id = case when severity = 'problem' then coalesce(p_monitor_id, monitor_id) else monitor_id end
+    where id = p_incident_id;
+
+  insert into public.incident_events (incident_id, type, payload, at)
+  values (p_incident_id, 'new_cause',
+          coalesce(p_context, '{}') || jsonb_build_object('trigger', p_trigger, 'was', v_was, 'back', true)
+            || case when v_back is not null then jsonb_build_object('ackBack', v_back) else '{}'::jsonb end
+            || case when v_undo then jsonb_build_object('restartUndone', true) else '{}'::jsonb end,
+          p_round_at);
+
+  insert into public.audit_log (action, entity, entity_id, before, after)
+  values ('incident.cause_back', 'incident', p_incident_id,
+          jsonb_build_object('trigger', v_was, 'state', v_state),
+          (select jsonb_build_object('trigger', p_trigger, 'state', i.state, 'acked_by', i.acked_by,
+                                     'acked_at', i.acked_at)
+                  || case when v_undo then jsonb_build_object('restart_undone', true,
+                       'escalation_level', i.escalation_level, 'ladder_restarted_at', i.ladder_restarted_at)
+                     else '{}'::jsonb end
+           from public.incidents i where i.id = p_incident_id));
+
+  update public.notifications
+    set status = 'cancelled', error = 'Superseded: the new cause cleared', next_retry_at = null
+    where incident_id = p_incident_id and status = 'queued'
+      -- Held or waiting for a retry, never one in flight (db review).
+      and attempts = (select count(*) from public.notification_attempts a where a.notification_id = public.notifications.id)
+      and template = 'problem_again' and coalesce((context ->> 'newCause')::boolean, false);
+
+  -- The site's round moves on with the monitors', as every other incident writer does (engine re-review
+  -- H1: otherwise the next run's skew guard skips the site for good).
+  update public.site_status
+    set ok_rounds = 0, last_evaluated_at = now(), last_round_at = p_round_at
+    where site_id = v_site_id and (last_round_at is null or last_round_at <= p_round_at);
 
   perform public.engine_write_monitors(v_site_id, p_round_at, p_monitors, p_status);
   return true;
