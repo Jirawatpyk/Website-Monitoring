@@ -9,6 +9,7 @@ import { dispatchNotifications } from '@/server/notifier/dispatch';
 import { notifierDeps } from '@/server/notifier/deps';
 import { REPORTS_BUCKET } from './drafts';
 import { reportMonthSchema } from './month';
+import { takePreview } from './pdf-route';
 import { renderReportPdf } from './pdf/render';
 import { loadDrafts } from './queries';
 import { pdfModel } from './words';
@@ -92,12 +93,21 @@ export function reportSendHandler(deps: SendRouteDeps = {}) {
     const note = kind === 'manual' && body.data.note ? body.data.note : null;
 
     const db = await userDb();
+    // Who may send, before any print (code review): an Admin, or this client's AM. The SQL checks again.
+    if (who.profile.role !== 'admin') {
+      const am = await db.from('clients').select('am_user_id').eq('id', clientId).maybeSingle();
+      if (am.data?.am_user_id !== who.profile.id)
+        return refuse('Only an Admin or the client’s AM can send its report.', 403);
+    }
     const draft = (await loadDrafts(db, month, clientId)).get(clientId);
     if (!draft?.figures) return refuse('No draft yet — it is made on the 1st at 06:00.', 404);
 
     // A note is printed into its own file, this report's (the SQL checks the path and the file).
     let sentPath: string | null = null;
     if (note) {
+      // A print is a Chromium launch: the same per-person limit as previews.
+      if (!takePreview(who.profile.id, clock().getTime()))
+        return refuse('Too many prints in a minute — try again shortly.', 429);
       sentPath = `${clientId}/${month}/sent-${clock().getTime()}.pdf`;
       const pdf = await render(pdfModel(draft.figures, { amNote: note }));
       const up = await service()

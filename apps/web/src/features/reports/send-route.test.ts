@@ -35,7 +35,11 @@ vi.mock('./queries', () => ({
 }));
 vi.mock('./words', () => ({ pdfModel: vi.fn((_f: unknown, o: unknown) => ({ printed: o })) }));
 
-function deps(rpcResult: { data?: unknown; error?: unknown } = { data: 's1' }, role = 'stakeholder') {
+function deps(
+  rpcResult: { data?: unknown; error?: unknown } = { data: 's1' },
+  role = 'stakeholder',
+  amUserId = 'u1',
+) {
   const rpc = vi.fn().mockResolvedValue(rpcResult);
   const upload = vi.fn().mockResolvedValue({ error: null });
   const remove = vi.fn().mockResolvedValue({ error: null });
@@ -43,7 +47,14 @@ function deps(rpcResult: { data?: unknown; error?: unknown } = { data: 's1' }, r
   const dispatch = vi.fn(async () => ({}));
   const handler = reportSendHandler({
     access: async () => ({ status: 'active', profile: { id: 'u1', role } }) as never,
-    userDb: async () => ({ rpc }) as unknown as DbClient,
+    userDb: async () => {
+      const q = {
+        select: () => q,
+        eq: () => q,
+        maybeSingle: async () => ({ data: { am_user_id: amUserId } }),
+      };
+      return { rpc, from: () => q } as unknown as DbClient;
+    },
     service: () => ({ storage: { from: () => ({ upload, remove }) } }) as unknown as DbClient,
     render: render as never,
     clock: () => NOW,
@@ -123,6 +134,13 @@ describe('POST /api/reports/[clientId]/[month]/send', () => {
     ['no draft', deps(), post({ kind: 'manual' }), ctx('00000000-0000-4000-8000-0000000000c9'), 404],
   ])('refuses %s', async (_, d, req, c, status) => {
     expect((await d.handler(req, c)).status).toBe(status);
+    expect(d.rpc).not.toHaveBeenCalled();
+  });
+
+  it('another client’s AM is refused before anything is printed', async () => {
+    const d = deps(undefined, 'stakeholder', 'someone-else');
+    expect((await d.handler(post({ kind: 'manual', note: 'Hi' }), ctx())).status).toBe(403);
+    expect(d.render).not.toHaveBeenCalled();
     expect(d.rpc).not.toHaveBeenCalled();
   });
 
