@@ -19,6 +19,8 @@ const serverEnvSchema = z.object({
   GOOGLE_CHAT_REPORTS_WEBHOOK_URL: z.url().optional(),
   RESEND_API_KEY: z.string().optional(),
   ALERT_EMAIL_FROM: z.string().optional(),
+  /** The client reports' sender (S20b, D-083): "DxT Solutions <reports@…>". */
+  REPORT_EMAIL_FROM: z.string().optional(),
   PROBE_SECRET_HEADER_NAME: z.string().default('X-DxT-Monitor'),
   PROBE_SECRET_HEADER_VALUE: z.string().optional(),
   /** The Bangkok VPS's fixed public IP, shown on Add site for a WAF allowlist (S05; not a secret). */

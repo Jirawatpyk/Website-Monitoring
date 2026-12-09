@@ -338,6 +338,7 @@ describe('dispatchNotifications', () => {
         p_reports: true,
         p_series: true,
         p_account: true,
+        p_client_reports: true,
       },
       {
         p_channel: 'email',
@@ -347,6 +348,7 @@ describe('dispatchNotifications', () => {
         p_reports: true,
         p_series: true,
         p_account: true,
+        p_client_reports: true,
       },
     ]);
   });
