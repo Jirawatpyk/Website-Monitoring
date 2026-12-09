@@ -217,6 +217,9 @@
     },
     "features/organisation/actions.ts#checkPhrase": {
       "exempt": "Check phrase: reads where a phrase is found on the stored clean pages; changes nothing."
+    },
+    "app/api/reports/[clientId]/[month]/send/route.ts#POST": {
+      "rpc": ["send_client_report"]
     }
   },
   "routes": {

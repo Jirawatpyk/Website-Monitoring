@@ -230,7 +230,9 @@ describe('runReportDrafts (D-073 item 13)', () => {
     expect(again.rpcCalls.some((c) => c.name === 'note_client_report_change')).toBe(false);
     const back = db(frozen({ ...stored, generatedAt: '2026-11-02T00:00:00.000Z' }, NOW.toISOString()));
     await runReportDrafts(back.db, NOW, render);
-    expect(back.rpcCalls.find((c) => c.name === 'note_client_report_change')?.args).toMatchObject({ p_changed: false });
+    expect(back.rpcCalls.find((c) => c.name === 'note_client_report_change')?.args).toMatchObject({
+      p_changed: false,
+    });
   });
 
   it('a print that lost to a send is removed; the old file of a refreshed draft too', async () => {
@@ -256,7 +258,9 @@ describe('runReportDrafts (D-073 item 13)', () => {
   it('from 09:00 on the 1st it tries the automatic send of each unsent report (D-083 item 4)', async () => {
     const draft = {
       'client_reports.select': {
-        data: [{ id: 'r1', client_id: CLIENT, generated_at: NOW.toISOString(), storage_path: 'x', figures: null }],
+        data: [
+          { id: 'r1', client_id: CLIENT, generated_at: NOW.toISOString(), storage_path: 'x', figures: null },
+        ],
       },
     };
     const early = db(draft);

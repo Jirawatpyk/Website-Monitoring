@@ -204,18 +204,16 @@ async function saveDraft(
     const legacy = draftPath(clientId, month);
     const old = await bucket.upload(legacy, pdf, { contentType: 'application/pdf', upsert: true });
     if (old.error) throw new Error(`upload: ${old.error.message}`);
-    const upsert = await db
-      .from('client_reports')
-      .upsert(
-        {
-          client_id: clientId,
-          month: `${month}-01`,
-          figures: f,
-          storage_path: legacy,
-          generated_at: f.generatedAt,
-        },
-        { onConflict: 'client_id,month' },
-      );
+    const upsert = await db.from('client_reports').upsert(
+      {
+        client_id: clientId,
+        month: `${month}-01`,
+        figures: f,
+        storage_path: legacy,
+        generated_at: f.generatedAt,
+      },
+      { onConflict: 'client_id,month' },
+    );
     if (upsert.error) throw new Error(`client_reports: ${upsert.error.message}`);
     return 'saved';
   }

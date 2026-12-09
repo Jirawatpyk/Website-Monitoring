@@ -60,6 +60,8 @@ const config: NextConfig = {
   // @sparticuz/chromium is external by default and brings its own binary.
   outputFileTracingIncludes: {
     '/api/reports/*/*': REPORT_PDF_FILES,
+    // S20b: Send with an AM note prints the PDF.
+    '/api/reports/*/*/send': REPORT_PDF_FILES,
     '/api/cron/report-drafts': REPORT_PDF_FILES,
   },
   async headers() {
