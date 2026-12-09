@@ -101,6 +101,50 @@ describe('timelineOf — a new cause and back to the expiry (D-067 items 2, 4)',
     );
   });
 
+  // S20c (D-067 as amended): the new cause restarted the PROBLEM ladder — the row says so.
+  it('a restarted ladder: "· escalation restarted from L0"', () => {
+    const t = timelineOf(
+      i,
+      [
+        events[0]!,
+        ev('new_cause', '11:00:00', {
+          trigger: 'keyword',
+          was: 'ssl',
+          cause: 'Found “บาคาร่า” on / (as Googlebot)',
+          ladderRestarted: true,
+          fromLevel: 1,
+        }),
+      ],
+      nameOf,
+      new Date(at('11:05:00')),
+    );
+    expect(t.map((x) => [x.title, x.detail])).toContainEqual([
+      'New cause: Keyword',
+      'Found “บาคาร่า” on / (as Googlebot) · was SSL expiring · escalation restarted from L0',
+    ]);
+  });
+
+  it('a restart whose reply never went is undone on the way back: "· escalation back where it was"', () => {
+    const t = timelineOf(
+      i,
+      [
+        events[0]!,
+        ev('new_cause', '11:00:00', {
+          trigger: 'ssl',
+          was: 'keyword',
+          back: true,
+          restartUndone: true,
+          detail: { kind: 'ssl', expiresAt: '2026-10-06T13:00:00Z', daysLeft: 13 },
+        }),
+      ],
+      nameOf,
+      new Date(at('11:05:00')),
+    );
+    expect(t.map((x) => x.detail)).toContainEqual(
+      'Keyword cleared · SSL certificate expires in 13 days (Tue 6 Oct) · escalation back where it was · no message sent',
+    );
+  });
+
   // Spec §40.5, D-068: INC-0136's day — acked 09:20, keyword 14:20, back 15:05, DOWN 16:10, back up 16:18.
   it('§40.5: set aside, given back, and back up · still SSL expiring', () => {
     const detail = { kind: 'ssl', expiresAt: '2026-10-06T13:00:00Z', daysLeft: 13 };

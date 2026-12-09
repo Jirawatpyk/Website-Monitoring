@@ -166,6 +166,11 @@ export interface StepAlertInput {
   status?: StatusNote | null;
   /** When the message was queued: a note or start on another day gets its date. */
   sentAt?: Date;
+  /**
+   * S20c (D-067 as amended): a new cause restarted this PROBLEM ladder — the cause's words, so the
+   * STILL PROBLEM line says what it is about ("Keyword (new cause)").
+   */
+  newCause?: string | null;
 }
 
 /** The incident's latest note, the FYI's "Status" (D-078): people's words, cut short where shown. */
@@ -261,13 +266,20 @@ function stepAlert(input: StepAlertInput): ChatMessage {
         state: 'STILL PROBLEM',
         site,
         mention: mentions([input.owner, ...input.asked]),
-        detail: [`${duration}, not acknowledged`, ...(asked ? [`${asked} please take it`] : [])],
+        detail: [
+          ...(input.newCause ? [`${input.newCause} (new cause)`] : []),
+          `${duration}, not acknowledged`,
+          ...(asked ? [`${asked} please take it`] : []),
+        ],
       }),
       cardsV2: [
         {
           cardId: `step-${input.incidentId}-problem-${input.level}`,
           card: {
-            header: { title: `STILL PROBLEM · ${site} · ${duration}, not acknowledged` },
+            header: {
+              title: `STILL PROBLEM · ${site} · ${duration}, not acknowledged`,
+              ...(input.newCause ? { subtitle: `${input.newCause} (new cause)` } : {}),
+            },
             sections: [
               {
                 widgets: [

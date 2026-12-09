@@ -1222,6 +1222,11 @@ export interface StepEmailInput extends EmailBaseInput {
   confirmedAt: Date;
   /** The L0 person and when they were told: "Arm — Chat + email 09:48". */
   owner: string | null;
+  /**
+   * S20c (D-067 as amended): a new cause restarted this PROBLEM ladder — "Problem for: 1 h (new cause
+   * 14:02:00 · was SSL expiring)", counted from the restart, and "Already told" at the restart.
+   */
+  newCause?: { at: Date; was: string } | null;
   /** This person is told for information (the Admin at L1); otherwise asked to act. */
   asFyi: boolean;
   /** Who was asked at this level, in words: "Ploy". */
@@ -1467,9 +1472,11 @@ export function buildStepEmail(input: StepEmailInput): EmailMessage {
       ...byHandFact(input),
       [
         down ? 'Down for' : 'Problem for',
-        input.downAgainAt
-          ? `${duration} (${down ? 'down again' : 'again'} ${withDayIfNot(input.downAgainAt, sentAt, formatTimeWithSeconds)})`
-          : `${sinceDetected} (${down ? 'confirmed down' : 'detected'} ${detected})`,
+        input.newCause && !down
+          ? `${duration} (new cause ${withDayIfNot(input.newCause.at, sentAt, formatTimeWithSeconds)} · was ${input.newCause.was})`
+          : input.downAgainAt
+            ? `${duration} (${down ? 'down again' : 'again'} ${withDayIfNot(input.downAgainAt, sentAt, formatTimeWithSeconds)})`
+            : `${sinceDetected} (${down ? 'confirmed down' : 'detected'} ${detected})`,
       ],
       ...(input.cause ? [['Cause', input.cause] as [string, string]] : []),
       ...(input.owner
@@ -1477,7 +1484,7 @@ export function buildStepEmail(input: StepEmailInput): EmailMessage {
             [
               'Already told',
               `${input.owner} — Chat + email ${
-                input.downAgainAt
+                input.downAgainAt || input.newCause
                   ? withDayIfNot(input.toldAt ?? input.confirmedAt, sentAt, formatTime)
                   : formatResume(input.toldAt ?? input.confirmedAt, input.confirmedAt)
               }`,

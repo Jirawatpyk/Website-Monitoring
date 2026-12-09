@@ -43,8 +43,8 @@
 | S19 | Go-live readiness: UAT, game day, parallel run | 2 | M | — | S10–S18 | buffer + 2-week run | In progress |
 | G2 | **Team go-live gate** | 2 | — | — | S19 | end 5 + run (≈ 18–20 Nov; re-baselined 21 Nov: ≈ Fri 27 Nov, D-071) | Todo |
 | S20 | Uptime reports & monthly PDF | 3 · P2 | L | FR-15 | G2 (waived, D-072) | 6 | Done |
-| S20b | Client report sending | 3 · P2 | M | FR-15 | S20, G2 | 7 | Todo |
-| S20c | PROBLEM ladder restarts from L0 on a new cause | 3 · P1 | M | — | S13 | 7 | Todo |
+| S20b | Client report sending | 3 · P2 | M | FR-15 | S20, G2 (waived, D-082) | 7 | Todo |
+| S20c | PROBLEM ladder restarts from L0 on a new cause | 3 · P1 | M | — | S13 | 7 | In review |
 | S21 | Client status page | 3 · P2 | L | FR-16 | S20 | 7 | Todo |
 | S22 | Post-incident review | 3 · P2 | M | FR-18 | G2 | 8 | Todo |
 | S23 | Synthetic transactions | 3 · P2 | L | FR-17 | G2 | 8–9 | Todo |
@@ -821,7 +821,7 @@ Re-measure after S06 / S06b (the first slices heavy on screens) and adjust if sc
   - The three switches (daily digest, weekly summary, monthly client report) and the "Reports sent" stat.
   - A sent draft is frozen: the drafts cron stops refreshing it (D-073 item 13).
 - **Boards:** none of its own (Reports, MReports).
-- **Depends on:** S20, G2.
+- **Depends on:** S20, G2 (waived 9 Dec 2026, D-082).
 - **Done when:**
   1. A manual send and an automatic send reach a test contact with the PDF attached; each writes an audit row; Resend says it is a second copy.
   2. A report with a client-visible incident and no root cause can't be sent, by hand or on the 1st (D-073 item 7).
@@ -841,11 +841,31 @@ Re-measure after S06 / S06b (the first slices heavy on screens) and adjust if sc
 - **Boards:** none of its own (the Incident board's Escalation card, ChatAlert's ESCALATED / new-cause lines).
 - **Depends on:** S13 (Done). Not on G2: it changes internal escalation only.
 - **Done when:**
-  1. A new migration (the S13 one is never edited) restarts a PROBLEM incident's ladder on a new cause; pgTAP: an SSL incident with a sent L1, acked, then a new cause → `engine_fire_step(L1, alerted_at + 60 s)` gives the backup a fresh step, under a key that doesn't collide with the first.
+  1. A new migration (the S13 one is never edited) restarts a PROBLEM incident's ladder on a new cause; pgTAP: an SSL incident with a sent L1, acked, then a new cause → `engine_fire_step(L1, ladder_restarted_at + 60 min)` (L1's delay) (reworded 9 Dec: the restart has its own column, `incidents.ladder_restarted_at`, because `alerted_at` also drives the card's mute and held-L0 lines — D-067 as amended) gives the backup a fresh step, under a key that doesn't collide with the first.
   2. Table-driven engine tests: a restart on a PROBLEM incident pages L1 again after its delay; a DOWN incident's ladder clock and client-update due time are unchanged.
   3. The Escalation card shows the restarted ladder (the earlier L1 kept in the history), and the Chat / email wording passes message-checker.
   4. D-067 records the restart (amended), with the 18 Nov date.
 - **Review:** engine-reviewer, message-checker, db-reviewer (the migration).
+- **Notes (evidence, 9 Dec 2026):** branch `slice/S20c-ladder-restart`.
+  - **Done-when 1:** `supabase/tests/ladder_restart.test.sql` (67 asserts). An SSL incident whose L1 paged the backup, acked, then a new cause → Unacked, L0, `ladder_restarted_at`. `engine_fire_step(L1, ladder_restarted_at + 60 min)` pages the backup again under `problem:L1:r<restart>`, and the first L1's rows are kept. Also covered:
+    - no restart for the same cause inside 30 min, during a mute (`p_notify` false) or on a DOWN incident;
+    - one restart per L1 delay, and only after the restarted L1 went;
+    - a restart whose reply never went is undone, unless someone acked since;
+    - a relapse comes back Unacked;
+    - after a D-021 raise the DOWN L1 pages the backup;
+    - the audit `before.state` is kept.
+    Migration `20261209063615_ladder_restart_new_cause.sql`.
+  - **Done-when 2:** `packages/engine/src/escalation.test.ts` "a new cause restarts the PROBLEM ladder (S20c, D-067)" — L1 at restart + 60, reminders from the restart, Tier 2 L1 Fri 09:30 after a Thursday 17:30 restart, a DOWN / raised ladder ignores the restart, `ofCurrentLadder`. `clientUpdateDueAt` takes no restart input (DOWN drops only). Runner: `ladder.test.ts` (restart + 42703).
+  - **Done-when 3:** `escalation-card.test.ts` and the component test show the restarted ladder with "Restarted HH:MM on a new cause — earlier steps are in the timeline." and the L0 the new cause told; `new-cause-timeline.test.ts` covers "· escalation restarted from L0" and "· escalation back where it was". message-checker re-check: no High or Medium left, after its H1 / H2 / M3 / M4 and the card L0 were fixed. `render.escalation.test.ts` covers "Problem for: 1 h (new cause 14:02:00 · was SSL expiring)", "Keyword (new cause)" and the acker as L0.
+  - **Done-when 4:** D-067 amended in `docs/decisions.md` (18 Nov decided, 9 Dec rules).
+  - **Staging and /verify (PASS), 9 Dec, INC-0092:**
+    - SSL PROBLEM 15:32:39; L1 15:47:40 to Staging Backup (`problem:L1`); acked 15:49:15;
+    - keyword at 15:50:00 → Unacked, L0, the reply @mentioning the acker, audit acknowledged → unacked, level 1 → 0;
+    - the card's restart line, at 1440 and 390 with no sideways scroll;
+    - L1 again at 16:05:40 to the backup (`problem:L1:r2026-12-09T08:50:00Z`, `l0Person` Tao, Chat + email sent);
+    - back to SSL at 16:10 with the ack given back, not undone (the reply went);
+    - a restart allowed at 16:22 (after the restarted L1, past its delay) and blocked at 16:28 (slow, inside the delay).
+  - **Reviews:** `/code-review high` (1 fixed, 1 later fixed by the engine re-review); engine-reviewer two rounds (H1 → Tao's rule, M1 / M2 / N1 / N2 / L1–L4 fixed); db-reviewer (no High; M relapse fixed, L guard fixed); message-checker two rounds.
 
 ### S21 · Client status page
 

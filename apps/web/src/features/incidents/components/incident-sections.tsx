@@ -275,7 +275,13 @@ export function LatestRoundCard({ detail: d }: { detail: IncidentDetail }) {
     <Card
       title={at ? `Latest round · ${formatTimeWithSeconds(new Date(at))}` : 'Latest round'}
       headingLevel={2}
-      description={roundVerdict(counted.map((l) => l.latest!.glyph))}
+      description={roundVerdict(
+        counted.map((l) => l.latest!.glyph),
+        // Still in a PROBLEM drop (not recovered): its cause isn't in the HTTP result.
+        d.nowSeverity === 'problem' && ['unacked', 'escalated', 'acknowledged'].includes(d.state)
+          ? d.triggerLabel
+          : null,
+      )}
     >
       <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
         {latest.map((l) => (
@@ -477,11 +483,17 @@ function latestRoundAt(d: Pick<IncidentDetail, 'locations'>): string | null {
   return times.at(-1) ?? null;
 }
 
-/** "3/3 pass → OK", "3/3 hard fail → DOWN", else how many fail (MIncident Latest round). */
-export function roundVerdict(glyphs: readonly string[]): string {
+/**
+ * "3/3 pass → OK", "3/3 hard fail → DOWN", else how many fail (MIncident Latest round). `stillProblem`:
+ * every location answers but the incident is still in a PROBLEM drop the HTTP result doesn't show (a
+ * keyword, an expiry, a page change) — "2/2 pass · Keyword still failing → PROBLEM", never "→ OK"
+ * (S20c /verify, INC-0092).
+ */
+export function roundVerdict(glyphs: readonly string[], stillProblem?: string | null): string {
   const n = glyphs.length;
   const pass = glyphs.filter((g) => g === 'pass').length;
   const hard = glyphs.filter((g) => g === 'fail').length;
+  if (pass === n && stillProblem) return `${n}/${n} pass · ${stillProblem} still failing → PROBLEM`;
   if (pass === n) return `${n}/${n} pass → OK`;
   if (hard >= 2) return `${hard}/${n} hard fail → DOWN`;
   return `${n - pass}/${n} failing`;

@@ -171,6 +171,61 @@ describe('escalationTick (S08, D-034)', () => {
     expect(rpcCalls).toEqual([]);
   });
 
+  // S20c (D-067): a new cause restarted the PROBLEM ladder Tue 14:02 — L1 pages again at 15:02, not at
+  // once from the first clock (flagged a day earlier).
+  it('S20c: a restarted PROBLEM ladder counts from the restart', async () => {
+    const restarted = {
+      id: 'i-ssl',
+      state: 'unacked',
+      severity: 'problem',
+      detected_at: bkk('2026-09-21T09:00:00').toISOString(),
+      ladder_restarted_at: bkk('2026-09-22T14:02:00').toISOString(),
+      escalation_level: 0,
+      escalation_plan: {
+        severity: 'problem',
+        tier: 1,
+        reminderMin: 60,
+        steps: [
+          { level: 0, delayMin: 0, targets: ['owner'], channels: ['chat', 'space', 'email'] },
+          { level: 1, delayMin: 60, targets: ['backup'], channels: ['chat', 'email'] },
+        ],
+      },
+    };
+    const early = fakeDb({
+      'incidents.select': { data: [restarted] },
+      'rpc.engine_fire_step': { data: true },
+    });
+    await escalationTick(early.db, bkk('2026-09-22T15:01:00'), HOURS);
+    expect(early.rpcCalls).toEqual([]);
+    const due = fakeDb({ 'incidents.select': { data: [restarted] }, 'rpc.engine_fire_step': { data: true } });
+    await escalationTick(due.db, bkk('2026-09-22T15:02:00'), HOURS);
+    expect(due.rpcCalls).toEqual([
+      {
+        name: 'engine_fire_step',
+        args: {
+          p_incident_id: 'i-ssl',
+          p_level: 1,
+          p_due_at: bkk('2026-09-22T15:02:00').toISOString(),
+          p_context: { elapsedMin: 60 },
+        },
+      },
+    ]);
+  });
+
+  it('S20c: a database without ladder_restarted_at yet (42703) is read again without it', async () => {
+    let reads = 0;
+    const { db, calls, rpcCalls } = fakeDb({
+      'incidents.select': () =>
+        ++reads === 1
+          ? { error: { message: 'column incidents.ladder_restarted_at does not exist', code: '42703' } }
+          : { data: [inc0142()] },
+      'rpc.engine_fire_step': { data: true },
+    });
+    expect((await escalationTick(db, bkk('2026-09-25T10:03:41'), HOURS)).queued).toBe(1);
+    expect(calls.filter((c) => c.table === 'incidents')).toHaveLength(2);
+    expect(rpcCalls).toHaveLength(1);
+  });
+
   it('throws when the incidents can’t be read', async () => {
     const { db } = fakeDb({ 'incidents.select': { error: { message: 'down' } } });
     await expect(escalationTick(db, bkk('2026-09-25T10:05:00'), HOURS)).rejects.toThrow('incidents: down');

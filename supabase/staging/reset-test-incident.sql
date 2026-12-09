@@ -28,6 +28,13 @@ update public.site_status st set status = 'ok', ok_rounds = 0, flips = '{}', fli
 from public.sites s
 where s.id = st.site_id and s.name = 'Test target';
 
+-- The monitors' carry state too: a reset during a slow streak (or with blips in the window) otherwise
+-- opens a fresh PROBLEM on the next round (S20c /verify, INC-0093). Run with the target on `ok`.
+update public.monitor_status ms
+  set status = 'ok', trigger = null, cause = null, slow_rounds = 0, failing_since = '{}', blips = '{}'
+from public.sites s
+where s.id = ms.site_id and s.name = 'Test target';
+
 -- S09d: an Accept from an earlier run stays in the baseline (evil-cdn.example would never alert again),
 -- so the page baseline goes back to the newest clean plain fetch — run with the target on `ok`.
 with m as (

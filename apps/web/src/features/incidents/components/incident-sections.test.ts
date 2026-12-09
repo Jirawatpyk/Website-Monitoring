@@ -14,6 +14,13 @@ describe('roundVerdict (MIncident Latest round)', () => {
   ])('%j → %s', (glyphs, words) => {
     expect(roundVerdict(glyphs)).toBe(words);
   });
+
+  // S20c /verify (INC-0092): a Keyword PROBLEM whose pages answer 200 read "2/2 pass → OK".
+  it('every location answers but the incident is still a PROBLEM: says what still fails, not OK', () => {
+    expect(roundVerdict(['pass', 'pass'], 'Keyword')).toBe('2/2 pass · Keyword still failing → PROBLEM');
+    expect(roundVerdict(['fail', 'pass'], 'Keyword')).toBe('1/2 failing');
+    expect(roundVerdict(['pass', 'pass'], null)).toBe('2/2 pass → OK');
+  });
 });
 
 describe('evidenceSummary (Incident board, Evidence card)', () => {

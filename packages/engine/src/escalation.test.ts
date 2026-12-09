@@ -6,6 +6,7 @@ import {
   ladderClockOf,
   ladderClockStart,
   ladderDue,
+  ofCurrentLadder,
   problemHoldUntil,
   scheduleOf,
   type LadderDue,
@@ -374,6 +375,130 @@ describe('ladderClockStart — an incident a mute silenced (D-036)', () => {
       alertedAt: bkk('2026-09-24T19:00:00'),
     });
     expect(problemHoldUntil(2, start, HOURS)).toEqual(bkk('2026-09-25T09:00:00'));
+  });
+});
+
+// S20c (D-067 as amended, Tao 18 Nov / 9 Dec 2026): an incident open for an SSL / domain expiry that
+// takes a more urgent PROBLEM as its new cause restarts its PROBLEM ladder from L0 — the clock runs from
+// the restart (`incidents.ladder_restarted_at`), the level is 0 again, so L1 pages the backup again after
+// its delay. A DOWN incident never restarts (the SQL never sets the column for it).
+describe('a new cause restarts the PROBLEM ladder (S20c, D-067)', () => {
+  // ORCA Thailand's SSL PROBLEM (Tier 1 here, so wall minutes): flagged Mon 09:00, L1 at 10:00; a keyword
+  // takes over Tue 14:02.
+  const ssl = {
+    started_at: '2026-09-21T02:00:00Z',
+    severity: 'problem' as const,
+    detected_at: '2026-09-21T02:00:00Z',
+    alerted_at: null,
+  };
+  const restartedAt = '2026-09-22T07:02:00Z'; // Tue 14:02 Bangkok
+  const events = [{ type: 'detected', at: '2026-09-21T02:00:00Z', payload: {} }];
+
+  it.each([
+    ['nothing later', {}, bkk('2026-09-25T09:48:41')],
+    [
+      'a restart before the late alert',
+      { restartedAt: bkk('2026-09-25T10:00:00') },
+      bkk('2026-09-25T10:30:00'),
+    ],
+    [
+      'the restart, latest of the three',
+      { restartedAt: bkk('2026-09-25T11:00:00') },
+      bkk('2026-09-25T11:00:00'),
+    ],
+    ['a null restart', { restartedAt: null }, bkk('2026-09-25T09:48:41')],
+  ])('ladderClockStart takes the latest of detected, alerted and restarted: %s', (_, over, want) => {
+    const alertedAt = 'restartedAt' in over && over.restartedAt ? bkk('2026-09-25T10:30:00') : null;
+    expect(ladderClockStart({ detectedAt: bkk('2026-09-25T09:48:41'), alertedAt, ...over })).toEqual(want);
+  });
+
+  it.each([
+    ['before any restart, a step with no stamp', null, {}, true],
+    ['before any restart, a null stamp', null, { restart: null }, true],
+    ['after a restart, a step of the first ladder', restartedAt, {}, false],
+    ['after a restart, a step of this ladder', restartedAt, { restart: '2026-09-22T14:02:00+07:00' }, true],
+    [
+      'after a second restart, a step of the first restart',
+      '2026-09-23T07:02:00Z',
+      { restart: restartedAt },
+      false,
+    ],
+  ])('ofCurrentLadder: %s', (_, restart, payload, want) => {
+    expect(ofCurrentLadder(restart, payload)).toBe(want);
+  });
+
+  it('the stored clock runs from the restart, nothing carried', () => {
+    expect(
+      incidentLadderClock({ ...ssl, ladder_restarted_at: restartedAt }, events, problem(1), HOURS),
+    ).toEqual({ detectedAt: new Date(restartedAt), carriedMin: 0, carriedWallMin: 0, upSince: null });
+  });
+
+  it('a PROBLEM drop that ended before the restart carries nothing into it', () => {
+    const withDrop = [
+      ...events,
+      { type: 'recovered', at: '2026-09-21T04:00:00Z', payload: {} },
+      {
+        type: 'relapsed',
+        at: '2026-09-21T06:00:00Z',
+        payload: { startedAt: '2026-09-21T06:00:00Z', severity: 'problem' },
+      },
+    ];
+    expect(
+      incidentLadderClock({ ...ssl, ladder_restarted_at: restartedAt }, withDrop, problem(1), HOURS),
+    ).toMatchObject({
+      detectedAt: new Date(restartedAt),
+      carriedMin: 0,
+    });
+  });
+
+  const restarted = (now: string, over: Partial<LadderInput> = {}): LadderInput => ({
+    plan: problem(1),
+    detectedAt: new Date(restartedAt),
+    carriedMin: 0,
+    level: 0,
+    state: 'unacked',
+    hours: HOURS,
+    now: bkk(now),
+    ...over,
+  });
+
+  it.each<[string, LadderDue]>([
+    ['2026-09-22T14:30:00', {}],
+    ['2026-09-22T15:01:59', {}],
+    // L1 again 60 min after the restart (the first L1 went Mon 10:00).
+    ['2026-09-22T15:02:00', { step: { level: 1, dueAt: bkk('2026-09-22T15:02:00') } }],
+  ])('L1 pages again after its delay from the restart: %s', (now, want) => {
+    expect(ladderDue(restarted(now))).toEqual(want);
+  });
+
+  it('reminders count from the restart too: +60 is L1, so the first is +120', () => {
+    expect(ladderDue(restarted('2026-09-22T16:02:00', { level: 1, state: 'escalated' }))).toEqual({
+      reminder: { afterMin: 120, dueAt: bkk('2026-09-22T16:02:00') },
+    });
+    expect(ladderDue(restarted('2026-09-22T16:01:59', { level: 1, state: 'escalated' }))).toEqual({});
+  });
+
+  it('a Tier 2 restart late on Thursday counts response-hours minutes: L1 Fri 09:30', () => {
+    const t2 = { plan: problem(2), detectedAt: bkk('2026-09-24T17:30:00') };
+    expect(ladderDue(restarted('2026-09-25T09:29:59', t2)).step).toBeUndefined();
+    expect(ladderDue(restarted('2026-09-25T09:30:00', t2)).step).toEqual({
+      level: 1,
+      dueAt: bkk('2026-09-25T09:30:00'),
+    });
+  });
+
+  it('a D-021 raise to DOWN after a restart: the DOWN ladder ignores the PROBLEM restart', () => {
+    const raised = { ...ssl, severity: 'down' as const, detected_at: '2026-09-22T08:05:00Z' };
+    expect(
+      incidentLadderClock({ ...raised, ladder_restarted_at: restartedAt }, events, full(1), HOURS).detectedAt,
+    ).toEqual(incidentLadderClock(raised, events, full(1), HOURS).detectedAt);
+  });
+
+  it('no restart (a DOWN incident, or before S20c): the clock is as it always was', () => {
+    const down1 = { ...ssl, severity: 'down' as const };
+    expect(incidentLadderClock({ ...down1, ladder_restarted_at: null }, events, full(1), HOURS)).toEqual(
+      incidentLadderClock(down1, events, full(1), HOURS),
+    );
   });
 });
 

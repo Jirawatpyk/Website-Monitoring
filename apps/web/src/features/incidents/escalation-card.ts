@@ -34,7 +34,11 @@ export interface StepSent {
 /** The people a plan's tokens name on this incident (`escalation_people`, in words). */
 export interface LadderPeople {
   /** L0: the person on call when L0 paged them, else the owner. */
-  owner: { name: string; onCall: boolean } | null;
+  owner: {
+    name: string;
+    onCall: boolean;
+    /** S20c: the restarted ladder's L0 role words. */ role?: string;
+  } | null;
   backup: string | null;
   am: string | null;
   admins: readonly string[];
@@ -70,6 +74,11 @@ export interface EscalationCardView {
   back: string | null;
   /** While it waits for an ack and the engine runs: "Next: L2 at 03:01 if still unacked." (§30.8, §31.7). */
   nextLine: string | null;
+  /**
+   * S20c (D-067 as amended): "Restarted 14:02 on a new cause — earlier steps are in the timeline." The
+   * rows above are the restarted ladder; the steps before it stay in the timeline.
+   */
+  restartLine: string | null;
   button: EscalateButton | null;
   footer: string;
   /** The facts strip's ESCALATION cell (Incident board): "L1 · Ploy + Tao" / "Stopped · acked", and what comes next. */
@@ -90,7 +99,9 @@ const roleWord: Record<EscalationTarget, string> = {
 function peopleOf(targets: readonly EscalationTarget[], p: LadderPeople): { name: string; role: string }[] {
   return targets.flatMap((t) => {
     if (t === 'owner')
-      return p.owner ? [{ name: p.owner.name, role: p.owner.onCall ? 'on call' : 'owner' }] : [];
+      return p.owner
+        ? [{ name: p.owner.name, role: p.owner.role ?? (p.owner.onCall ? 'on call' : 'owner') }]
+        : [];
     if (t === 'backup') return p.backup ? [{ name: p.backup, role: 'backup' }] : [];
     if (t === 'site_am') return p.am ? [{ name: p.am, role: 'Site AM' }] : [];
     if (t === 'ceo') return [{ name: 'CEO', role: 'CEO' }];
@@ -169,6 +180,11 @@ export function escalationCardOf(input: {
   state: string;
   detectedAt: string;
   alertedAt: string | null;
+  /**
+   * S20c: a new cause restarted the PROBLEM ladder here (D-067). The caller passes only the steps of
+   * the current ladder (`ofCurrentLadder`); the clock and L0 run from this.
+   */
+  restartedAt?: string | null;
   /** The incident's drops: the clock counts only the minutes it was down (D-058). */
   episodes?: readonly Episode[];
   /** The page's time: a time on another day carries its day ("Yesterday 10:15", spec §13). */
@@ -192,9 +208,12 @@ export function escalationCardOf(input: {
 }): EscalationCardView | null {
   const { plan } = input;
   if (!plan) return null;
+  // Only the PROBLEM ladder restarts: after a D-021 raise the DOWN ladder is its own (engine review L3).
+  const restartedAt = input.restartedAt && plan.severity === 'problem' ? new Date(input.restartedAt) : null;
   const start = ladderClockStart({
     detectedAt: new Date(input.detectedAt),
     alertedAt: input.alertedAt ? new Date(input.alertedAt) : null,
+    restartedAt,
   });
   // After a relapse the levels still to come count from it, with the earlier drops' minutes (D-058).
   const clock = ladderClockOf({
@@ -231,10 +250,12 @@ export function escalationCardOf(input: {
   // (`alertedAt`), or not yet / never (`mutedAtDetection` with no `alertedAt`).
   const detected = new Date(input.detectedAt);
   const muted = !!input.mutedAtDetection && !input.alertedAt;
-  const night = input.tier >= 2 && !input.alertedAt && !muted && !isInsideHours(detected, input.hours);
+  // S20c: after a restart L0 is the new-cause reply — at the restart (held to the opening at night).
+  const night =
+    !restartedAt && input.tier >= 2 && !input.alertedAt && !muted && !isInsideHours(detected, input.hours);
   const opening = night ? nextOpening(detected, input.hours) : null;
   // A Tier 2–3 PROBLEM's first card waits for the opening — also when the mute ended at night.
-  const firstAt = input.alertedAt ? new Date(input.alertedAt) : detected;
+  const firstAt = restartedAt ?? (input.alertedAt ? new Date(input.alertedAt) : detected);
   const heldProblem =
     !muted && input.tier >= 2 && plan.severity === 'problem' && !isInsideHours(firstAt, input.hours)
       ? nextOpening(firstAt, input.hours)
@@ -243,13 +264,15 @@ export function escalationCardOf(input: {
   // (`engine_cancel_held_problem`): it never went out.
   const firstEnd = input.episodes?.[0]?.end ?? null;
   const ackedAt = input.ackedAt ? new Date(input.ackedAt) : null;
-  const cancelled = !heldProblem
-    ? null
-    : firstEnd && firstEnd < heldProblem
-      ? `Not sent · recovered ${hhmm(firstEnd)}`
-      : ackedAt && ackedAt < heldProblem
-        ? `Not sent · acked ${hhmm(ackedAt)}`
-        : null;
+  // The first drop's card is history after a restart (S20c).
+  const cancelled =
+    !heldProblem || restartedAt
+      ? null
+      : firstEnd && firstEnd < heldProblem
+        ? `Not sent · recovered ${hhmm(firstEnd)}`
+        : ackedAt && ackedAt < heldProblem
+          ? `Not sent · acked ${hhmm(ackedAt)}`
+          : null;
   const rows = steps.map((s): LadderRow => {
     const l0At = heldProblem ?? start;
     const sent = s.level === 0 ? { at: l0At.toISOString(), sentBy: null } : sentAt.get(s.level);
@@ -402,6 +425,9 @@ export function escalationCardOf(input: {
       !input.engine.stopped && waiting && next && due.get(next.level)
         ? `Next: L${next.level} at ${formatTime(due.get(next.level)!)} if still unacked.`
         : null,
+    restartLine: restartedAt
+      ? `Restarted ${hhmm(restartedAt)} on a new cause — earlier steps are in the timeline.`
+      : null,
     button:
       stopped && next && input.canAct
         ? {

@@ -428,10 +428,11 @@ select ok(
 );
 reset role;
 select ok(
-  (select state = 'escalated' and acked_at is null and escalation_level = 1 and alerted_at is null
+  (select state = 'unacked' and acked_at is null and escalation_level = 0 and alerted_at is null
+          and ladder_restarted_at = now()
           and expiry_ack_by = (select id from ids where name = 'arm')
      from public.incidents where id = '00000000-0000-0000-0000-0000000000e8'),
-  'the ack of the SSL is set aside; the ladder carries on from its level (Tao, 18 Nov)'
+  'the ack of the SSL is set aside; the PROBLEM ladder restarts from L0, Unacked (S20c, Tao 18 Nov / 9 Dec)'
 );
 select ok(
   (select dedupe_key like '%:expiry-ack:%' from public.notifications

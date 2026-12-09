@@ -573,7 +573,7 @@ function drafts(f: GuideFacts): Draft[] {
           })),
           {
             title: 'PROBLEM · all tiers',
-            text: `${policyLine(f.policies.problem, tagged)} · a reminder every ${f.problemReminderMin} min. Tier 1 outside response hours goes to on-call; Tier 2–3 outside response hours is held until the next opening.`,
+            text: `${policyLine(f.policies.problem, tagged)} · a reminder every ${f.problemReminderMin} min. Tier 1 outside response hours goes to on-call; Tier 2–3 outside response hours is held until the next opening. When an incident open for an expiring SSL certificate or domain gets a more urgent problem, its escalation starts again from L0 for the new cause.`,
           },
           {
             title: 'Until someone acknowledges',

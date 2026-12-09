@@ -1216,6 +1216,8 @@ export function timelineOf(
             [
               fromExpiry ? (was === 'ssl' ? 'SSL renewed' : `was ${label(was)}`) : `${label(was)} cleared`,
               midSentence(expiryNowWords(e.payload.detail, new Date(e.at))),
+              // S20c (Tao, 9 Dec): its reply never went, so the restart was undone.
+              e.payload.restartUndone === true ? 'escalation back where it was' : null,
               'no message sent',
             ]
               .filter(Boolean)
@@ -1236,7 +1238,8 @@ export function timelineOf(
           e,
           'problem',
           `New cause: ${label(trig)}`,
-          `${str(e.payload.cause) ?? label(trig)} · was ${label(was)}`,
+          // S20c (D-067 as amended): the PROBLEM ladder started again for the new cause.
+          `${str(e.payload.cause) ?? label(trig)} · was ${label(was)}${e.payload.ladderRestarted === true ? ' · escalation restarted from L0' : ''}`,
         );
         // D-067 item 2, spec §40.5: an ack of the expiry doesn't cover the new cause — its own row.
         if (e.payload.ackCleared === true) {

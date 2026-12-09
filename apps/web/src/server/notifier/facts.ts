@@ -39,6 +39,8 @@ export interface IncidentFacts {
   detected_at: string;
   /** When its first alert went, if a mute held it back (D-036): the ladder counts from here. */
   alerted_at?: string | null;
+  /** S20c: a new cause restarted the PROBLEM ladder here (D-067); absent before the migration. */
+  ladder_restarted_at?: string | null;
   acked_at: string | null;
   recovered_at: string | null;
   acker: { display_name: string; google_chat_user_id?: string | null } | null;
@@ -137,11 +139,12 @@ export async function loadFacts(
   ];
   const userIds = [...new Set(rows.flatMap((n) => (n.user_id ? [n.user_id] : [])))];
   const none = Promise.resolve({ data: [], error: null });
-  const [incidents, alerts, people, emails, ladder, windows, windowEmails] = await Promise.all([
-    db
-      .from('incidents')
-      .select(
-        `id, number, state, severity, trigger, started_at, detected_at, alerted_at, acked_at, recovered_at,
+  // S20c: `ladder_restarted_at` (D-067). A deploy runs before migrate-production adds it (42703):
+  // read again without it — no ladder has restarted yet — so no message waits.
+  const readIncidents = (restart: boolean) => {
+    // Typed as a plain string: the rows are typed by `overrideTypes` (a union of two select strings
+    // sends the client's parser too deep).
+    const cols: string = `id, number, state, severity, trigger, started_at, detected_at, alerted_at,${restart ? ' ladder_restarted_at,' : ''} acked_at, recovered_at,
          escalation_plan, escalation_level, client_update_required, client_update_due_at, client_updated_at,
          client_update_note, client_update_not_needed,
          client_updater:profiles!incidents_client_updated_by_fkey(display_name),
@@ -151,10 +154,18 @@ export async function loadFacts(
          sites!inner(name, tier,
            primary:profiles!sites_primary_owner_id_fkey(id, display_name, google_chat_user_id),
            backup:profiles!sites_backup_owner_id_fkey(id, display_name, google_chat_user_id),
-           client:clients(name, am:profiles!clients_am_user_id_fkey(id, display_name, google_chat_user_id)))`,
-      )
+           client:clients(name, am:profiles!clients_am_user_id_fkey(id, display_name, google_chat_user_id)))`;
+    return db
+      .from('incidents')
+      .select(cols)
       .in('id', incidentIds)
-      .overrideTypes<IncidentFacts[], { merge: false }>(),
+      .overrideTypes<IncidentFacts[], { merge: false }>();
+  };
+  const incidentRead = readIncidents(true).then((r) =>
+    r.error?.code === '42703' ? readIncidents(false) : r,
+  );
+  const [incidents, alerts, people, emails, ladder, windows, windowEmails] = await Promise.all([
+    incidentRead,
     alertIds.length
       ? db.from('system_alerts').select('id, kind, opened_at, context').in('id', alertIds)
       : none,

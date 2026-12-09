@@ -9,7 +9,7 @@ Staging = Vercel project `dxt-monitor-staging` (branch `staging`, https://monito
 
 ## 1. Deploy, in this order
 
-0. **Wake staging** — it sleeps between runs (Tao, 2 Nov 2026: its every-minute crons cost about as much as production's). `pnpm staging:resume` unpauses the Vercel project, waits until it answers, starts `dxt-agent@staging` and resumes the staging Healthchecks checks. If the staging Supabase project paused itself (a free project with no activity for 7 days), Tao restores it from the Supabase dashboard first. When the run is over and staging is reset: `pnpm staging:pause`.
+0. **Wake staging** — it sleeps between runs (Tao, 2 Nov 2026: its every-minute crons cost about as much as production's). `pnpm staging:resume` unpauses the Vercel project, waits until it answers, starts `dxt-agent@staging` and resumes the staging Healthchecks checks. If the staging Supabase project paused itself (a free project with no activity for 7 days), Tao restores it from the Supabase dashboard first. When the run is over and staging is reset: `pnpm staging:pause`. If the VPS doesn't answer, both commands skip only the agent step and exit 1 naming it; Vercel and Healthchecks are still done (S20c, 9 Dec). Redo the agent step once the VPS is back.
 1. **Migrations first** — `pnpm db:push:staging --dry-run`, then `pnpm db:push:staging`. Code that calls new or changed `engine_*` parameters fails with "function not found" against the old database.
 2. **Web** — `git push --force-with-lease origin HEAD:staging`; wait until the staging deployment is Ready.
 3. **Test target** (only if `apps/test-target` changed) — the push above builds a Preview of `dxt-test-target`; promote it: `vercel --scope team_KLEKhF6PuSAbJSmgDpyEXES4 ls dxt-test-target`, then `vercel --scope team_KLEKhF6PuSAbJSmgDpyEXES4 promote <preview url> --yes`.
@@ -328,6 +328,19 @@ SSL & domain expiry (S13, D-066, D-067, spec §39), as Tao on https://monitor-st
   - PR 2's run: INC-0067 and INC-0068, 18 Nov.
 
 - **Back up, still SSL expiring (PR 4, spec §40.2, D-068).** With the SSL fixture's PROBLEM open, flip the target to `error` (DOWN in ~1–2 min: `incidents.down_from_expiry = true`), then back to `ok`. On the first OK round: one RECOVERED in Chat and email with `context.stillExpiry`, a `recovered` + `relapsed` event pair (`stillExpiry`), no `problem_again` row, the incident Unacked on `cause_trigger = 'ssl'` with `down_from_expiry = false`, `site_status.flip_ok = true`. The Incident timeline shows one line, "Back up · still SSL expiring". Finish before :00 — the hourly expiry read re-reads an open expiry site and puts the real certificate back (PR 4's run: INC-0069, 19 Nov 10:26–10:41).
+
+- **A new cause restarts the PROBLEM ladder (S20c, D-067 as amended).** The run used INC-0092 on 9 Dec, from 15:32 to 16:31.
+  1. On `/escalation`, set the PROBLEM policy's L1 to +15 min with a note, so a run fits in the hour. The incident keeps the plan it opened with, so do this first.
+  2. Apply the SSL fixture after :00 and finish the restart before the next :00. The hourly expiry read puts the real certificate back; after the new cause that no longer matters.
+  3. Wait for L1 (+15) to page the backup, and acknowledge.
+  4. Set the mode to `keyword-missing`. Expect Unacked at L0, `ladder_restarted_at`, and the reply @mentioning the acker. The card reads "Restarted HH:MM on a new cause — earlier steps are in the timeline.", and L0 is "<acker> (acked earlier)".
+  5. At restart + 15, expect L1 again under `problem:L1:r<restart>` with `l0Person`.
+  6. To probe the one-restart rule, go back with `ok` (reapply the fixture), then use a **different** trigger such as `slow`. The same cause inside 30 min posts nothing, so it can't test the rule.
+  7. Clean up in this order:
+     - mode `ok`;
+     - Check now, for the real certificate;
+     - `reset-test-incident.sql`, which now also clears `monitor_status`;
+     - L1 back to +60 with a note.
 
 | Width            | Expect                                                                                                                                    |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |

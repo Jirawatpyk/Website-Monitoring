@@ -83,6 +83,45 @@ const person = (p: IncidentFacts['sites']['primary']): ChatPerson | null =>
 
 const str = (v: unknown, fallback: string) => (typeof v === 'string' ? v : fallback);
 
+/**
+ * S20c (D-067 as amended; message-checker H1, H2): a step of a restarted PROBLEM ladder. Its L0 is
+ * whoever the new cause @mentioned (`l0Person`, the set-aside acker or on call at night), else the
+ * incident's L0; its words say what took over and what it was.
+ */
+function restartOf(
+  i: IncidentFacts,
+  ctx: Record<string, unknown>,
+): { at: Date; cause: string; was: string } | null {
+  if (typeof ctx.restart !== 'string' || ctx.severity !== 'problem') return null;
+  const at = Date.parse(ctx.restart);
+  if (Number.isNaN(at)) return null;
+  const e = (i.incident_events ?? []).find(
+    (x) =>
+      x.type === 'new_cause' &&
+      !!x.at &&
+      Date.parse(x.at) === at &&
+      contextOf(x.payload).ladderRestarted === true,
+  );
+  // The words name the new cause only while it is still the incident's cause: one that cleared (back to
+  // the expiry, or another cause since) isn't "new cause: Keyword" any more (advisor, 9 Dec).
+  if (!e || contextOf(e.payload).trigger !== i.trigger) return null;
+  const p = contextOf(e.payload);
+  const label = (t: unknown, fallback: string) =>
+    typeof t === 'string' && t in TRIGGER_LABELS ? TRIGGER_LABELS[t as Trigger] : fallback;
+  return {
+    at: new Date(at),
+    cause: label(p.trigger, TRIGGER_LABELS[i.trigger]),
+    was: label(p.was, 'SSL expiring'),
+  };
+}
+
+function stepL0(i: IncidentFacts, ctx: Record<string, unknown>): ChatPerson | null {
+  const p = ctx.l0Person as { name?: unknown; chatUserId?: unknown } | undefined;
+  if (p && typeof p.name === 'string')
+    return { name: p.name, chatUserId: typeof p.chatUserId === 'string' ? p.chatUserId : null };
+  return person(l0Of(i));
+}
+
 /** The people the L0 pencil adds (S10): everyone L0 names but the owner / on-call. */
 const alsoL0 = (i: IncidentFacts): ChatPerson[] => {
   const main = l0Of(i)?.id;
@@ -546,7 +585,8 @@ export function renderChat(n: Notification, i: IncidentFacts, appUrl: string, no
         severity: ctx.severity === 'problem' ? 'problem' : 'down',
         level: num(ctx.level, 1),
         elapsedMin: num(ctx.elapsedMin, 15),
-        owner: person(l0Of(i)),
+        owner: stepL0(i, ctx),
+        newCause: restartOf(i, ctx)?.cause ?? null,
         asked: named.asked,
         fyi: named.fyi,
         // L1 · night: the backup on call was paged at L0, so L1 asks only the Admin (ChatAlert).
@@ -794,7 +834,8 @@ export function renderEmail(
         downAgainAt: againAtOf(i, ctx.severity === 'problem' ? 'problem' : 'down'),
         // The FYI's "confirmed down" is the DOWN's own confirmation, not a PROBLEM before it (D-021, D-078).
         confirmedAt: step.kind === 'fyi' ? downSinceOf(i) : new Date(i.detected_at),
-        owner: l0Of(i)?.display_name ?? null,
+        owner: stepL0(i, ctx)?.name ?? null,
+        newCause: ((r) => (r ? { at: r.at, was: r.was } : null))(restartOf(i, ctx)),
         asFyi,
         asked: namedIn(i, n.context).askedNames.join(' and ') || null,
         cause: causeOf(i, sentAt),
