@@ -32,14 +32,15 @@ export interface SendInput {
   canAct: boolean;
   /** The report contacts (null when this person can't read them). */
   contacts: readonly string[] | null;
+  /** The "Monthly client report" switch (D-083 item 8): off, nothing goes by itself. */
+  monthlyOn?: boolean;
 }
 
 export type SendTone = 'ready' | 'neutral' | 'warning';
-export type SendIcon = 'check' | 'pencil' | 'clock' | 'alert';
 
 export interface SendView {
   /** The pill; null keeps S20's draft status (no draft yet, out of date). */
-  pill: { words: string; tone: SendTone; icon: SendIcon } | null;
+  pill: { words: string; tone: SendTone } | null;
   action: 'send' | 'resend';
   /** Why Send / Resend can't be pressed; null when it can. */
   reason: string | null;
@@ -71,10 +72,10 @@ function monthEnd(monthKey: string): number {
 
 export const SEND_WORDS = {
   notYours: 'Only an Admin or the client’s AM can send its report.',
-  noContacts: 'Add a report contact on Settings › Organisation first.',
+  noContacts: 'No report contact yet — an Admin adds one on Settings › Organisation.',
   rootCause: 'Can’t send: an incident still needs a root cause.',
   sending: 'It is being sent now.',
-  noDraft: 'No draft yet — it is made on the 1st at 06:00.',
+  noDraft: 'No draft yet — it is made on its own within a few minutes.',
   remaking: 'The draft is being made again — try again in a few minutes.',
 } as const;
 
@@ -86,31 +87,32 @@ export function sendView(i: SendInput): SendView {
   const latest = [...i.sends].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   const pending = i.sends.some((s) => !s.deliveredAt && !s.failedAt);
   const automatic =
-    i.delivery === 'auto' && (!i.autoSince || monthEnd(i.monthKey) > new Date(i.autoSince).getTime());
+    i.monthlyOn !== false &&
+    i.delivery === 'auto' &&
+    (!i.autoSince || monthEnd(i.monthKey) > new Date(i.autoSince).getTime());
 
   const pill = ((): SendView['pill'] => {
     if (i.running)
       return automatic
-        ? { words: `Sends automatically ${firstAfter(i.monthKey)}`, tone: 'neutral', icon: 'clock' }
-        : { words: 'Month running', tone: 'neutral', icon: 'clock' };
+        ? { words: `Sends automatically ${firstAfter(i.monthKey)}`, tone: 'neutral' }
+        : { words: 'Month running', tone: 'neutral' };
     if (first?.deliveredAt)
       return first.kind === 'auto'
-        ? { words: `Sent automatically ${dayOf(first.deliveredAt)}`, tone: 'ready', icon: 'check' }
+        ? { words: `Sent automatically ${dayOf(first.deliveredAt)}`, tone: 'ready' }
         : {
             words: `Sent by ${first.by ?? 'an Admin'} ${dayOf(first.deliveredAt)}`,
             tone: 'ready',
-            icon: 'check',
           };
-    if (pending) return { words: 'Sending now', tone: 'neutral', icon: 'clock' };
-    if (latest?.failedAt) return { words: 'Send failed — try again', tone: 'warning', icon: 'alert' };
+    if (pending) return { words: 'Sending now', tone: 'neutral' };
+    if (latest?.failedAt) return { words: 'Send failed — try again', tone: 'warning' };
     if (!i.draft || i.draft === 'unreadable') return null;
     if (automatic)
       return i.now.getTime() < autoFrom(i.monthKey)
-        ? { words: `Sends automatically ${firstAfter(i.monthKey)}`, tone: 'neutral', icon: 'clock' }
+        ? { words: `Sends automatically ${firstAfter(i.monthKey)}`, tone: 'neutral' }
         : i.needsRootCause
-          ? { words: 'Held — sends once root causes are in', tone: 'warning', icon: 'alert' }
-          : { words: 'Sending now', tone: 'neutral', icon: 'clock' };
-    return i.delivery ? { words: 'Draft, AM sends', tone: 'neutral', icon: 'pencil' } : null;
+          ? { words: 'Held — sends once root causes are in', tone: 'warning' }
+          : { words: 'Sending now', tone: 'neutral' };
+    return i.delivery ? { words: 'Draft, AM sends', tone: 'neutral' } : null;
   })();
 
   const reason = !i.canAct

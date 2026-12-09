@@ -115,6 +115,7 @@ export async function loadReportsPage(
         sends: records,
         canAct,
         contacts: mine,
+        monthlyOn: switches.monthly,
       }),
       contacts: mine,
       version: draft?.generatedAt ?? null,

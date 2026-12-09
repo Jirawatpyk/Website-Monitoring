@@ -131,7 +131,10 @@ export interface PdfModel {
   amNote?: { text: string; by: string | null };
 }
 
-export function pdfModel(f: ReportFigures, options: { amNote?: string | null } = {}): PdfModel {
+export function pdfModel(
+  f: ReportFigures,
+  options: { amNote?: string | null; by?: string | null } = {},
+): PdfModel {
   const from = new Date(f.from);
   const label = monthLabel(f.month);
   const draft = f.running ? 'PREVIEW · ' : '';
@@ -229,7 +232,7 @@ export function pdfModel(f: ReportFigures, options: { amNote?: string | null } =
       .join(' '),
     footer: `DxT SOLUTIONS · REPORT ${reportId(f)} · ${draft}GENERATED ${formatDay(new Date(f.generatedAt), { year: true }).toUpperCase()} ${formatTime(new Date(f.generatedAt))}`,
     header: `${f.client.name} · ${label}`,
-    ...(options.amNote ? { amNote: { text: options.amNote, by: f.client.am } } : {}),
+    ...(options.amNote ? { amNote: { text: options.amNote, by: options.by ?? f.client.am } } : {}),
   };
 }
 

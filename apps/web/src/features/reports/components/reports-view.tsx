@@ -48,17 +48,24 @@ const STAT_ICONS = [
 /** Why a Viewer's Preview / Open PDF is off (PRD §3: Download uptime reports — Admin, Responder, Stakeholder). */
 const VIEW_ONLY = 'Viewers see the figures; opening the PDF is for Admins, Responders and Stakeholders.';
 
-const RULE =
-  'Tier 1 clients first. Incidents = what the client sees: Outage (a DOWN) and Degraded (a slow, key-page, regional or intermittent PROBLEM). SSL, domain, keyword and blocked-check PROBLEMs stay internal and aren’t counted. A report can’t go out while one of its incidents has no root cause.';
+const RULE_BASE =
+  'Tier 1 clients first. Incidents = what the client sees: Outage (a DOWN) and Degraded (a slow, key-page, regional or intermittent PROBLEM). SSL, domain, keyword and blocked-check PROBLEMs stay internal and aren’t counted.';
+/** The phone's sentence (MReports) and the desktop's (Reports S20b). */
+const RULE = `${RULE_BASE} A report can’t go out while one of its incidents has no root cause.`;
+const RULE_XL = `${RULE_BASE} A report can’t go out — automatically or by hand — while one of its incidents has no root cause.`;
 
 function ReportCell({ r }: { r: ReportRow }) {
   // S20b: where sending stands (D-083); S20's draft status while there is no draft to send.
   const pill = r.send.pill ?? STATUS[r.status];
   return (
     <span className="flex flex-col items-start gap-1.5">
-      <StatusPill tone={pill.tone === 'ready' ? 'ready' : pill.tone === 'warning' ? 'warning' : 'neutral'}>
+      <StatusPill
+        wrap
+        tone={pill.tone === 'ready' ? 'ready' : pill.tone === 'warning' ? 'warning' : 'neutral'}
+      >
         {pill.words}
       </StatusPill>
+      {r.changedNote && <span className="max-w-56 text-xs text-fg-secondary">{r.changedNote}</span>}
       {r.needsRootCause && (
         <Badge tone="warning" variant="outline" icon={<IconPencil />}>
           Needs root cause
@@ -156,13 +163,25 @@ export function ReportsView({
   const cards = useRef(new Map<string, HTMLButtonElement>());
   const [sending, setSending] = useState<ReportRow | null>(null);
   const [sendOpen, setSendOpen] = useState(0);
+  // focus goes back to the card the sheet came from once the confirm closes (below xl)
+  const sendFrom = useRef<string | null>(null);
   const openSend = (r: ReportRow) => {
+    sendFrom.current = sheet ? r.clientId : null;
     setSheet(null);
     setSendOpen((n) => n + 1);
     setSending(r);
   };
   const known = data.rows.filter((r) => r.delivery !== null);
-  const autoClients = known.filter((r) => r.delivery === 'auto').map((r) => r.client);
+  // the Monthly switch off: nothing goes by itself (D-083 item 8)
+  const autoClients = data.switches.monthly
+    ? known.filter((r) => r.delivery === 'auto').map((r) => r.client)
+    : [];
+  // one reason every row shares is said once under the table, not on each row (D-083 item 9)
+  const shared =
+    data.rows.length > 1 &&
+    data.rows.every((r) => r.send.reason && r.send.reason === data.rows[0]!.send.reason)
+      ? data.rows[0]!.send.reason
+      : null;
   const delivery = known.length ? deliveryMeta(autoClients, known.length) : null;
 
   const [pending, startTransition] = useTransition();
@@ -197,6 +216,11 @@ export function ReportsView({
     cards.current.get(focusCard.current)?.focus();
     focusCard.current = null;
   }, [sheet]);
+  useEffect(() => {
+    if (sending || !sendFrom.current) return;
+    cards.current.get(sendFrom.current)?.focus();
+    sendFrom.current = null;
+  }, [sending]);
   const closeSheet = () => {
     focusCard.current = sheet?.clientId ?? null;
     setSheet(null);
@@ -214,7 +238,7 @@ export function ReportsView({
             <span className="block">
               Monthly PDF per client in DxT branding, drafted on the 1st at 06:00 and refreshed when its
               figures change.
-              {delivery && ` ${delivery}`}
+              {delivery && <span className="max-md:hidden">{` ${delivery}`}</span>}
             </span>
           </>
         }
@@ -257,7 +281,7 @@ export function ReportsView({
               </span>
             )}
           </div>
-          <p className="m-0 text-sm text-fg-secondary max-xl:hidden">{RULE}</p>
+          <p className="m-0 text-sm text-fg-secondary max-xl:hidden">{RULE_XL}</p>
         </div>
         <RuleNote />
 
@@ -369,11 +393,13 @@ export function ReportsView({
                           </Button>
                         </span>
                         {/* the reason in words beside the button, not only in a tooltip (D-083 item 9) */}
-                        {r.send.reason && r.send.reason !== SEND_WORDS.notYours && (
-                          <span className="mt-1 block text-right text-xs text-fg-secondary">
-                            {r.send.reason}
-                          </span>
-                        )}
+                        {r.send.reason &&
+                          r.send.reason !== SEND_WORDS.notYours &&
+                          r.send.reason !== shared && (
+                            <span className="mt-1 ml-auto block max-w-44 text-right text-xs text-fg-secondary">
+                              {r.send.reason}
+                            </span>
+                          )}
                       </Td>
                     </Tr>
                   ))}
@@ -421,8 +447,12 @@ export function ReportsView({
         {data.rows.length > 0 && (
           <div className="flex flex-col gap-1 max-xl:hidden">
             {!canOpen && <p className="m-0 text-sm text-fg-secondary">{VIEW_ONLY}</p>}
-            {data.rows.some((r) => r.send.reason === SEND_WORDS.notYours) && (
-              <SendOff reason={SEND_WORDS.notYours} />
+            {shared ? (
+              <SendOff reason={shared} />
+            ) : (
+              data.rows.some((r) => r.send.reason === SEND_WORDS.notYours) && (
+                <SendOff reason={SEND_WORDS.notYours} />
+              )
             )}
           </div>
         )}

@@ -62,13 +62,20 @@ export function SendDialog({
           ...(row.version ? { version: row.version } : {}),
         }),
       }).catch(() => null);
-      const body = (await res?.json().catch(() => null)) as { ok?: boolean; message?: string } | null;
+      const body = (await res?.json().catch(() => null)) as {
+        ok?: boolean;
+        message?: string;
+        delivered?: boolean;
+      } | null;
       if (!res?.ok || !body?.ok) {
         setFailure(body?.message ?? 'Couldn’t send. Check your connection and try again.');
         return;
       }
+      // "Sent" means delivered (D-083 item 6): until the email has gone it is on its way.
       toast.success(
-        `${label} report ${resend ? 'resent' : 'sent'} to ${row.client}${am ? ` · cc ${am}` : ''} · logged in the audit log`,
+        body.delivered === false
+          ? `${label} report is on its way to ${row.client}${am ? ` · cc ${am}` : ''} · logged in the audit log`
+          : `${label} report ${resend ? 'resent' : 'sent'} to ${row.client}${am ? ` · cc ${am}` : ''} · logged in the audit log`,
       );
       onClose();
       router.refresh();
@@ -92,8 +99,8 @@ export function SendDialog({
           : 'The client gets the PDF by email now. Check the AM note first.'
       }
       footer={
-        <div className="flex w-full flex-col gap-3">
-          <p className="m-0 text-center text-xs text-fg-secondary md:text-left">
+        <div className="flex w-full flex-col gap-3 md:flex-row md:items-center">
+          <p className="m-0 text-center text-xs text-fg-secondary md:flex-1 md:text-left">
             Emails can’t be recalled · logged in the audit log
           </p>
           <div className="grid grid-cols-2 gap-2 md:flex md:justify-end">

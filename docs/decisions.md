@@ -146,6 +146,16 @@ Decisions that settle a conflict between the PRD and the design spec, a conflict
    - A manual send's pill reads "Sent by <name> <day>".
    - The Daily digest switch's note reads "Next today / tomorrow 09:00 · switching off takes effect now" instead of the board's "Last sent today 09:00": the sent time lives in `reports` (Admin-read), and the next run is what every role can be told. The board's "Overall X/17" sample count isn't printed.
    - The client report contacts are edited in a dialog from a pencil on each Clients row (from md, Admins), with one address per line; the Organisation board draws the column read-only.
+   - A reason every row shares (the running month, someone who sends no client's report) is said once under the table; a row's own reason stays under its buttons.
+   - The pills take AURA's tone icon (StatusPill has no `icon` prop, as D-073 item 15): the words carry the state.
+   - No "See a sample report" link on the Monthly card: there is no sample PDF to show, and a hard-coded one is sample data.
+   - The PDF's AM note is signed by the person who sent it (an Admin may send), not always the client's AM.
+   - The email's other figure lines: "No incidents" / "ไม่มี incident", "N degraded" / "ทำงานไม่ปกติ N ครั้ง", and "Uptime —" when no site was watched.
+10. **Review hardening (9 Dec):**
+    - `clients.contact_email` is dropped once copied: `clients` is read by every staff role, Viewers included.
+    - Delivery changes only through `set_client_report_settings`; a direct write from a signed-in session is refused.
+    - A report is sent at most once every 10 minutes.
+    - A send is delivered or failed with its email row, in one transaction.
 
 ## D-073 — How the monthly report counts (S20)
 

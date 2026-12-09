@@ -167,6 +167,22 @@ describe('ReportsView', () => {
     );
     expect(screen.getByText('No client sites were watched this month')).toBeInTheDocument();
   });
+
+  it('Send from a card’s sheet opens the confirm; closing it returns focus to the card (S20b)', async () => {
+    const data = page({ rows: [row({ needsRootCause: false })] });
+    render(
+      <ReportsView data={data} asOf="Sun 22 Nov 13:03" now="2026-11-22T06:03:00.000Z" canOpen sender="Tao" />,
+    );
+    const ba = card(/^Bangkok Airways/);
+    fireEvent.click(ba);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
+    const confirm = await screen.findByRole('dialog', { name: /Send the October 2026 report/ });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(ba).toHaveFocus();
+  });
 });
 
 describe('Scheduled reports (S20b, D-083 item 8)', () => {

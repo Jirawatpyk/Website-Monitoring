@@ -29,7 +29,7 @@ const SEND_ROLES = new Set(['admin', 'responder', 'stakeholder']);
 const paramsSchema = z.object({ clientId: z.uuid(), month: reportMonthSchema });
 const bodySchema = z.object({
   kind: z.enum(['manual', 'resend']),
-  note: z.string().trim().max(1000, 'Keep the note under 1,000 characters.').optional(),
+  note: z.string().trim().max(1000, 'Keep the note to 1,000 characters or fewer.').optional(),
   /** The draft the person reviewed (its generated_at). */
   version: z.iso.datetime({ offset: true }).optional(),
 });
@@ -113,7 +113,7 @@ export function reportSendHandler(deps: SendRouteDeps = {}) {
       if (!takePreview(who.profile.id, clock().getTime()))
         return refuse('Too many prints in a minute — try again shortly.', 429);
       sentPath = `${clientId}/${month}/sent-${clock().getTime()}.pdf`;
-      const pdf = await render(pdfModel(draft.figures, { amNote: note }));
+      const pdf = await render(pdfModel(draft.figures, { amNote: note, by: who.profile.displayName }));
       const up = await service()
         .storage.from(REPORTS_BUCKET)
         .upload(sentPath, pdf, { contentType: 'application/pdf', upsert: false });
@@ -144,6 +144,11 @@ export function reportSendHandler(deps: SendRouteDeps = {}) {
     } catch (err) {
       console.error(JSON.stringify({ event: 'client_report_dispatch_failed', error: String(err) }));
     }
-    return json({ ok: true, sendId: data });
+    const sent = await service()
+      .from('client_report_sends')
+      .select('delivered_at')
+      .eq('id', String(data))
+      .maybeSingle();
+    return json({ ok: true, sendId: data, delivered: !!sent.data?.delivered_at });
   };
 }

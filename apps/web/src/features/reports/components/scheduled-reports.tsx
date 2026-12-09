@@ -47,6 +47,7 @@ export function ScheduledReports({
       description={short ? `${c.short} · ${shown[c.kind] === on[c.kind] ? c.noteShort : '…'}` : undefined}
       checked={shown[c.kind]}
       readOnly={locked}
+      icon={locked ? 'lock' : undefined}
       aria-describedby={locked ? 'scheduled-lock' : undefined}
       onChange={(v) => flip(c.kind, v)}
     />
