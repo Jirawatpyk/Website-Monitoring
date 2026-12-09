@@ -26,7 +26,7 @@ S11 (FR-20, D-002, D-052): `clientUpdateDueAt` (`lifecycle.ts`) is when the clie
 
 D-079: `episodesOf` ends a drop at `monitoring_stopped` as at `recovered` (the resolve of an incident on a stopped site writes it at the stop). `DROP_EVENT_TYPES` lists every event type `episodesOf` reads — callers select those, never a list of their own.
 
-S13 (D-066, D-067, D-068): `expiry.ts` — `expiryIssue` (SSL < 14 days, domain < 30, Bangkok days, a good read ≤ 36 h), `expiryUnknown`; in `site.ts` the expiry is the last PROBLEM, opens only inside response hours (`expiryOpens`), takes a new cause and goes back (`new_cause` / `cause_back`), and a DOWN that came from it recovers into it at once (`backUpOnExpiry`, `then.stillExpiry`). Cases in `expiry.test.ts`.
+S13 (D-066, D-067, D-068): `expiry.ts` — `expiryIssue` (SSL < 14 days, domain < 30, Bangkok days, a good read ≤ 36 h), `expiryUnknown`; in `site.ts` the expiry is the last PROBLEM, opens only inside response hours (`expiryOpens`), takes a new cause and goes back (`new_cause` / `cause_back`), and a DOWN that came from it recovers into it at once (`backUpOnExpiry`, `then.stillExpiry`). Cases in `expiry.test.ts`. S20c (D-067 as amended): a new cause restarts the PROBLEM ladder — `ladderClockStart` takes the latest of `detectedAt`, `alertedAt` and `restartedAt` (`incidentLadderClock` reads `ladder_restarted_at`), and `ofCurrentLadder(restartedAt, payload)` says whether a `step_fired` belongs to the current ladder; cases in `escalation.test.ts`.
 
 Contract notes for the engine cron route:
 

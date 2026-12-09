@@ -44,7 +44,7 @@
 | G2 | **Team go-live gate** | 2 | — | — | S19 | end 5 + run (≈ 18–20 Nov; re-baselined 21 Nov: ≈ Fri 27 Nov, D-071) | Todo |
 | S20 | Uptime reports & monthly PDF | 3 · P2 | L | FR-15 | G2 (waived, D-072) | 6 | Done |
 | S20b | Client report sending | 3 · P2 | M | FR-15 | S20, G2 | 7 | Todo |
-| S20c | PROBLEM ladder restarts from L0 on a new cause | 3 · P1 | M | — | S13 | 7 | Todo |
+| S20c | PROBLEM ladder restarts from L0 on a new cause | 3 · P1 | M | — | S13 | 7 | In progress |
 | S21 | Client status page | 3 · P2 | L | FR-16 | S20 | 7 | Todo |
 | S22 | Post-incident review | 3 · P2 | M | FR-18 | G2 | 8 | Todo |
 | S23 | Synthetic transactions | 3 · P2 | L | FR-17 | G2 | 8–9 | Todo |
@@ -841,7 +841,7 @@ Re-measure after S06 / S06b (the first slices heavy on screens) and adjust if sc
 - **Boards:** none of its own (the Incident board's Escalation card, ChatAlert's ESCALATED / new-cause lines).
 - **Depends on:** S13 (Done). Not on G2: it changes internal escalation only.
 - **Done when:**
-  1. A new migration (the S13 one is never edited) restarts a PROBLEM incident's ladder on a new cause; pgTAP: an SSL incident with a sent L1, acked, then a new cause → `engine_fire_step(L1, alerted_at + 60 s)` gives the backup a fresh step, under a key that doesn't collide with the first.
+  1. A new migration (the S13 one is never edited) restarts a PROBLEM incident's ladder on a new cause; pgTAP: an SSL incident with a sent L1, acked, then a new cause → `engine_fire_step(L1, ladder_restarted_at + 60 s)` (reworded 9 Dec: the restart has its own column, `incidents.ladder_restarted_at`, because `alerted_at` also drives the card's mute and held-L0 lines — D-067 as amended) gives the backup a fresh step, under a key that doesn't collide with the first.
   2. Table-driven engine tests: a restart on a PROBLEM incident pages L1 again after its delay; a DOWN incident's ladder clock and client-update due time are unchanged.
   3. The Escalation card shows the restarted ladder (the earlier L1 kept in the history), and the Chat / email wording passes message-checker.
   4. D-067 records the restart (amended), with the 18 Nov date.
