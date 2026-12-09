@@ -10,6 +10,20 @@ import {
 } from '@dxt/shared';
 import { loadDropEvents } from './drops';
 
+interface LadderRow {
+  id: string;
+  state: string;
+  severity: string;
+  episode_severity: string | null;
+  started_at: string;
+  resolved_at: string | null;
+  detected_at: string;
+  alerted_at: string | null;
+  escalation_level: number;
+  escalation_plan: unknown;
+  ladder_restarted_at?: string | null;
+}
+
 /**
  * The escalation ladder's tick (S08, D-034), once per engine run after the sites are judged: every
  * incident waiting for an ack (or acknowledged, for the Tier 1 FYI step — S10) that opened with a
@@ -24,18 +38,24 @@ export async function escalationTick(
   now: Date,
   hours: ResponseHours,
 ): Promise<{ queued: number; failed: string[] }> {
-  const { data, error } = await db
-    .from('incidents')
-    .select(
-      'id, state, severity, episode_severity, started_at, resolved_at, detected_at, alerted_at, escalation_level, escalation_plan',
-    )
-    // Acknowledged too, but only Tier 1 DOWN: its FYI step still goes while the site is down (S10,
-    // spec §14.1); no other plan fires anything after an ack.
-    .or(
-      'state.in.(unacked,escalated),and(state.eq.acknowledged,severity.eq.down,escalation_plan->>tier.eq.1)',
-    )
-    .not('escalation_plan', 'is', null);
-  if (error) throw new Error(`incidents: ${error.message}`);
+  const read = (restart: boolean) =>
+    db
+      .from('incidents')
+      .select(
+        `id, state, severity, episode_severity, started_at, resolved_at, detected_at, alerted_at, escalation_level, escalation_plan${restart ? ', ladder_restarted_at' : ''}`,
+      )
+      // Acknowledged too, but only Tier 1 DOWN: its FYI step still goes while the site is down (S10,
+      // spec §14.1); no other plan fires anything after an ack.
+      .or(
+        'state.in.(unacked,escalated),and(state.eq.acknowledged,severity.eq.down,escalation_plan->>tier.eq.1)',
+      )
+      .not('escalation_plan', 'is', null)
+      .overrideTypes<LadderRow[], { merge: false }>();
+  // S20c: the restart of a PROBLEM ladder (D-067). A deploy runs before migrate-production adds the
+  // column (42703): read without it — no incident has restarted yet — so nothing stops escalating.
+  let { data, error } = await read(true);
+  if (error?.code === '42703') ({ data, error } = await read(false));
+  if (error || !data) throw new Error(`incidents: ${error?.message ?? 'no rows'}`);
 
   // The drops of every waiting incident: the clock counts only the minutes it was down (D-058).
   const events = await loadDropEvents(

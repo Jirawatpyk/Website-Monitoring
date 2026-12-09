@@ -303,12 +303,27 @@ export function stepFactsOf(i: IncidentFacts, context: unknown) {
   };
 }
 
-/** Where the ladder's clock starts: Confirmed down, or the late alert after a mute (D-036). */
+/**
+ * Where the ladder's clock starts: Confirmed down, the late alert after a mute (D-036), or where a new
+ * cause restarted the PROBLEM ladder (S20c, D-067).
+ */
 function clockOf(i: IncidentFacts): Date {
   return ladderClockStart({
     detectedAt: new Date(i.detected_at),
     alertedAt: i.alerted_at ? new Date(i.alerted_at) : null,
+    restartedAt: i.ladder_restarted_at ? new Date(i.ladder_restarted_at) : null,
   });
+}
+
+/**
+ * S20c: a `step_fired` of the incident's current ladder — the one its `restart` names (null before any
+ * restart). The steps before a restart told people about another cause (D-067).
+ */
+export function ofCurrentLadder(restartedAt: string | null | undefined, payload: unknown): boolean {
+  const r = (payload as { restart?: unknown } | null)?.restart;
+  const stepRestart = typeof r === 'string' ? Date.parse(r) : null;
+  const current = restartedAt ? Date.parse(restartedAt) : null;
+  return stepRestart === current;
 }
 
 /**
@@ -328,7 +343,7 @@ function ladderClock(i: IncidentFacts, plan: EscalationPlan, hours: ResponseHour
 function toldTimesOf(i: IncidentFacts, plan: EscalationPlan, hours: ResponseHours): Map<number, Date> {
   const out = new Map(scheduleOf({ plan, detectedAt: clockOf(i), hours }).map((s) => [s.level, s.dueAt]));
   const fired = (i.incident_events ?? [])
-    .filter((e) => e.type === 'step_fired' && e.at)
+    .filter((e) => e.type === 'step_fired' && e.at && ofCurrentLadder(i.ladder_restarted_at, e.payload))
     .sort((a, b) => Date.parse(a.at!) - Date.parse(b.at!))
     .reverse();
   for (const e of fired) {

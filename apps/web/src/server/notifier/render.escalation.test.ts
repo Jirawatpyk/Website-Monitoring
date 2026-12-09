@@ -653,3 +653,71 @@ describe('render — the ladder after a relapse (D-058)', () => {
     expect(email.text).toContain('30 min (down again 07:44:00)');
   });
 });
+
+// S20c (D-067 as amended): an SSL PROBLEM's L1 went Mon 10:00; a keyword took over Tue 14:02 and the
+// PROBLEM ladder restarted. The words count from the restart; the old L1 isn't "already told".
+describe('render — a restarted PROBLEM ladder (S20c)', () => {
+  const problemPlan = {
+    severity: 'problem',
+    tier: 1,
+    reminderMin: 60,
+    steps: [
+      { level: 0, delayMin: 0, targets: ['owner'], channels: ['chat', 'space', 'email'] },
+      { level: 1, delayMin: 60, targets: ['backup'], channels: ['chat', 'email'] },
+    ],
+  };
+  const restarted: IncidentFacts = {
+    ...incident,
+    severity: 'problem',
+    trigger: 'keyword',
+    started_at: '2026-09-21T02:00:00Z',
+    detected_at: '2026-09-21T02:00:00Z',
+    ladder_restarted_at: '2026-09-22T07:02:00Z',
+    escalation_plan: problemPlan,
+    incident_events: [
+      { type: 'detected', payload: {}, at: '2026-09-21T02:00:00Z' },
+      {
+        type: 'step_fired',
+        payload: { level: 1, severity: 'problem', reminder: false },
+        at: '2026-09-21T03:00:00Z',
+      },
+      {
+        type: 'new_cause',
+        payload: { trigger: 'keyword', was: 'ssl', ladderRestarted: true },
+        at: '2026-09-22T07:02:00Z',
+      },
+    ],
+  };
+
+  it('the next level is L1 at 15:02, 60 min after the restart', () => {
+    expect(ladderFactsOf(restarted, new Date('2026-09-22T07:02:05Z'))?.next).toMatchObject({
+      level: 1,
+      at: new Date('2026-09-22T08:02:00Z'),
+    });
+  });
+
+  it('the L1 email names the owner as told at the restart, not the old L1', () => {
+    const email = renderEmail(
+      row(
+        'step_fired',
+        {
+          level: 1,
+          severity: 'problem',
+          elapsedMin: 60,
+          dueAt: '2026-09-22T08:02:00Z',
+          mentioned: ['u-ploy'],
+          restart: '2026-09-22T07:02:00Z',
+          asFyi: false,
+        },
+        { channel: 'email', user_id: 'u-ploy', created_at: '2026-09-22T08:02:01Z' },
+      ),
+      { ...restarted, state: 'escalated', escalation_level: 1 },
+      { id: 'u-ploy', email: 'ploy@example.test', display_name: 'Ploy' },
+      appUrl,
+      thread,
+    )!;
+    expect(email.text).toContain('STILL PROBLEM — MuvMi still has a problem — 1 h, no ack');
+    // L0 heard of the new cause at the restart; the backup's first L1 (Mon 10:00) isn't counted.
+    expect(email.text).toContain('Already told: Arm — Chat + email 14:02\n');
+  });
+});
