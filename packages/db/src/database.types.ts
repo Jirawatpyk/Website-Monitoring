@@ -161,6 +161,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"client_report_contacts": {
+                  Row: {
+                    "client_id": string,"created_at": string,"email": string,"id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_id": string,"created_at"?: string,"email": string,"id"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "client_id"?: string,"created_at"?: string,"email"?: string,"id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "client_report_contacts_client_id_fkey"
+      columns: ["client_id"]
+isOneToOne: false
+      referencedRelation: "clients"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"client_reports": {
                   Row: {
                     "client_id": string,"created_at": string,"figures": NonNullable<Json>,"generated_at": string,"id": string,"month": string,"storage_path": string,"updated_at": string
@@ -183,14 +203,14 @@ isOneToOne: false
                   ]
                 },"clients": {
                   Row: {
-                    "am_user_id": string | null,"contact_email": string | null,"created_at": string,"id": string,"is_internal": boolean,"language": string,"name": string,"updated_at": string
+                    "am_user_id": string | null,"contact_email": string | null,"created_at": string,"id": string,"is_internal": boolean,"language": string,"name": string,"report_auto_since": string | null,"report_delivery": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "am_user_id"?: string | null,"contact_email"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name": string,"updated_at"?: string
+                    "am_user_id"?: string | null,"contact_email"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name": string,"report_auto_since"?: string | null,"report_delivery"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "am_user_id"?: string | null,"contact_email"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name"?: string,"updated_at"?: string
+                    "am_user_id"?: string | null,"contact_email"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name"?: string,"report_auto_since"?: string | null,"report_delivery"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -809,14 +829,14 @@ isOneToOne: false
                   ]
                 },"organisation_settings": {
                   Row: {
-                    "created_at": string,"down_reminder_min": number,"id": string,"problem_reminder_min": number,"response_days": (number)[],"response_end": string,"response_start": string,"singleton": boolean,"updated_at": string
+                    "client_reports_on": boolean,"created_at": string,"daily_digest_on": boolean,"down_reminder_min": number,"id": string,"problem_reminder_min": number,"response_days": (number)[],"response_end": string,"response_start": string,"singleton": boolean,"updated_at": string,"weekly_summary_on": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"down_reminder_min"?: number,"id"?: string,"problem_reminder_min"?: number,"response_days"?: (number)[],"response_end"?: string,"response_start"?: string,"singleton"?: boolean,"updated_at"?: string
+                    "client_reports_on"?: boolean,"created_at"?: string,"daily_digest_on"?: boolean,"down_reminder_min"?: number,"id"?: string,"problem_reminder_min"?: number,"response_days"?: (number)[],"response_end"?: string,"response_start"?: string,"singleton"?: boolean,"updated_at"?: string,"weekly_summary_on"?: boolean
                   }
                   Update: {
-                    "created_at"?: string,"down_reminder_min"?: number,"id"?: string,"problem_reminder_min"?: number,"response_days"?: (number)[],"response_end"?: string,"response_start"?: string,"singleton"?: boolean,"updated_at"?: string
+                    "client_reports_on"?: boolean,"created_at"?: string,"daily_digest_on"?: boolean,"down_reminder_min"?: number,"id"?: string,"problem_reminder_min"?: number,"response_days"?: (number)[],"response_end"?: string,"response_start"?: string,"singleton"?: boolean,"updated_at"?: string,"weekly_summary_on"?: boolean
                   }
                   Relationships: [
                     
@@ -1521,11 +1541,17 @@ isOneToOne: false
 "set_chat_user_id":
 { Args: { "p_chat_id": string,"p_user_id": string }; Returns: undefined
                            },
+"set_client_report_settings":
+{ Args: { "p_client_id": string,"p_delivery": string,"p_emails": (string)[],"p_language": string,"p_note": string }; Returns: undefined
+                           },
 "set_management":
 { Args: { "p_note": string,"p_on": boolean,"p_user_id": string }; Returns: undefined
                            },
 "set_oncall_checklist":
 { Args: { "p_dnd_allowed": boolean,"p_mentions_only": boolean }; Returns: undefined
+                           },
+"set_scheduled_report":
+{ Args: { "p_kind": string,"p_on": boolean }; Returns: undefined
                            },
 "set_site_monitoring":
 { Args: { "p_on": boolean,"p_site_id": string }; Returns: undefined

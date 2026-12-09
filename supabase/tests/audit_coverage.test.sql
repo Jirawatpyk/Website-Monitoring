@@ -61,6 +61,8 @@ insert into audit_classes (fn, kind, note) values
   ('set_chat_user_id', 'audited', 'users.test.sql'),
   ('set_management', 'audited', 'management_tag.test.sql'),
   ('set_weekly_summary', 'audited', 'weekly_summary.test.sql'),
+  ('set_client_report_settings', 'audited', 'client_report_settings.test.sql'),
+  ('set_scheduled_report', 'audited', 'client_report_settings.test.sql'),
   ('sign_out_user_everywhere', 'audited', 'users.test.sql'),
   ('sign_out_my_other_devices', 'audited', 'users.test.sql'),
   ('sign_out_my_device', 'audited', 'users.test.sql'),

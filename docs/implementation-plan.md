@@ -43,8 +43,8 @@
 | S19 | Go-live readiness: UAT, game day, parallel run | 2 | M | — | S10–S18 | buffer + 2-week run | In progress |
 | G2 | **Team go-live gate** | 2 | — | — | S19 | end 5 + run (≈ 18–20 Nov; re-baselined 21 Nov: ≈ Fri 27 Nov, D-071) | Todo |
 | S20 | Uptime reports & monthly PDF | 3 · P2 | L | FR-15 | G2 (waived, D-072) | 6 | Done |
-| S20b | Client report sending | 3 · P2 | M | FR-15 | S20, G2 (waived, D-082) | 7 | Todo |
-| S20c | PROBLEM ladder restarts from L0 on a new cause | 3 · P1 | M | — | S13 | 7 | In review |
+| S20b | Client report sending | 3 · P2 | M | FR-15 | S20, G2 (waived, D-082) | 7 | In progress |
+| S20c | PROBLEM ladder restarts from L0 on a new cause | 3 · P1 | M | — | S13 | 7 | Done |
 | S21 | Client status page | 3 · P2 | L | FR-16 | S20 | 7 | Todo |
 | S22 | Post-incident review | 3 · P2 | M | FR-18 | G2 | 8 | Todo |
 | S23 | Synthetic transactions | 3 · P2 | L | FR-17 | G2 | 8–9 | Todo |
@@ -846,7 +846,7 @@ Re-measure after S06 / S06b (the first slices heavy on screens) and adjust if sc
   3. The Escalation card shows the restarted ladder (the earlier L1 kept in the history), and the Chat / email wording passes message-checker.
   4. D-067 records the restart (amended), with the 18 Nov date.
 - **Review:** engine-reviewer, message-checker, db-reviewer (the migration).
-- **Notes (evidence, 9 Dec 2026):** branch `slice/S20c-ladder-restart`.
+- **Notes (evidence, 9 Dec 2026):** Done 9 Dec 2026 — #255 merged, `migrate-production` applied the migration and production is live; its error log was empty after the deploy. No line needed a production check. Branch `slice/S20c-ladder-restart`.
   - **Done-when 1:** `supabase/tests/ladder_restart.test.sql` (67 asserts). An SSL incident whose L1 paged the backup, acked, then a new cause → Unacked, L0, `ladder_restarted_at`. `engine_fire_step(L1, ladder_restarted_at + 60 min)` pages the backup again under `problem:L1:r<restart>`, and the first L1's rows are kept. Also covered:
     - no restart for the same cause inside 30 min, during a mute (`p_notify` false) or on a DOWN incident;
     - one restart per L1 delay, and only after the restarted L1 went;
