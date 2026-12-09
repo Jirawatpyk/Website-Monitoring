@@ -39,7 +39,9 @@ export default async function ReportsPage({
       <ReportsView
         data={data}
         asOf={`${formatDay(now, { weekday: true })} ${formatTime(now)}`}
+        now={now.toISOString()}
         canOpen={access.profile.role !== 'viewer'}
+        canSwitch={access.profile.role === 'admin'}
       />
     </Container>
   );

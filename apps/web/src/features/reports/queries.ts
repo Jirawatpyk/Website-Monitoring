@@ -210,6 +210,19 @@ export interface StoredDraft {
 }
 
 /** The drafts stored for a month (`client_reports`, D-073 item 11). */
+/**
+ * Each client's report delivery (S20b, D-083). Until `migrate-production` adds it (the deploy runs
+ * first) null, and the page words no delivery.
+ */
+export async function loadDeliveries(db: DbClient): Promise<Map<string, 'auto' | 'am'> | null> {
+  const { data, error } = await db.from('clients').select('id, report_delivery').eq('is_internal', false);
+  if (error) {
+    console.error(JSON.stringify({ event: 'report_delivery_unreadable', code: error.code }));
+    return null;
+  }
+  return new Map(data.map((c) => [c.id, c.report_delivery === 'auto' ? 'auto' : 'am']));
+}
+
 export async function loadDrafts(
   db: DbClient,
   monthKey: string,

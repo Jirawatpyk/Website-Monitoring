@@ -1,18 +1,7 @@
 'use client';
 
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  DataTable,
-  Dialog,
-  Progress,
-  Select,
-  Textarea,
-  type DataTableColumn,
-} from '@jirawatpyk/aura-react';
-import { IconCheck, IconPlus } from '@jirawatpyk/aura-react/icons';
+import { Alert, Badge, Button, Card, Dialog, Progress, Select, Textarea } from '@jirawatpyk/aura-react';
+import { IconCheck } from '@jirawatpyk/aura-react/icons';
 import { useRouter } from 'next/navigation';
 import { FOCUS_TARGET } from '@/components/focus-target';
 import { useEffect, useRef, useState, useTransition } from 'react';
@@ -36,7 +25,6 @@ import {
   RETENTION,
   tierCards,
   TIME_OPTIONS,
-  type ClientRow,
   type DaySet,
   type Hours,
   type HoursDiff,

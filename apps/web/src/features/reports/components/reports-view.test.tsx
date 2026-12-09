@@ -4,7 +4,10 @@ import type { ReportRow, ReportsPage } from '../page-data';
 import { ReportsView } from './reports-view';
 
 const push = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+const refresh = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }));
+const actions = vi.hoisted(() => ({ setScheduledReport: vi.fn() }));
+vi.mock('../actions', () => actions);
 
 // S20, boards Reports / MReports (spec §42): sample rows are made up for the test.
 const row = (over: Partial<ReportRow> = {}): ReportRow => ({
@@ -20,6 +23,7 @@ const row = (over: Partial<ReportRow> = {}): ReportRow => ({
   needsRootCause: true,
   tier1: true,
   status: 'draft',
+  delivery: 'am',
   ...over,
 });
 
@@ -48,6 +52,7 @@ const page = (over: Partial<ReportsPage> = {}): ReportsPage => ({
     { label: 'Downtime', value: '1 h 58 min', caption: 'Outages only, across all clients' },
     { label: 'Incidents', value: '10', caption: '8 outages · 2 degraded' },
   ],
+  switches: { daily: true, weekly: true, monthly: true, ready: true },
   ...over,
 });
 
@@ -55,7 +60,7 @@ const card = (name: RegExp) => screen.getByRole('button', { name });
 
 describe('ReportsView', () => {
   it('a card opens the sheet with the figures, Open PDF and Send off with its reason; closing returns focus', async () => {
-    render(<ReportsView data={page()} asOf="Sun 22 Nov 13:03" canOpen />);
+    render(<ReportsView data={page()} asOf="Sun 22 Nov 13:03" now="2026-11-22T06:03:00.000Z" canOpen />);
     const ba = card(
       /^Bangkok Airways, Tier 1, uptime 99\.97%, down 26 min, 2 incidents, report Draft ready, needs root cause/,
     );
@@ -87,6 +92,7 @@ describe('ReportsView', () => {
           rows: [row({ status: 'running', siteNames: ['MuvMi'], sites: 1 })],
         })}
         asOf="Sun 22 Nov 13:03"
+        now="2026-11-22T06:03:00.000Z"
         canOpen
       />,
     );
@@ -100,7 +106,7 @@ describe('ReportsView', () => {
   });
 
   it('the rule note opens with More; the month switch pushes the running month', () => {
-    render(<ReportsView data={page()} asOf="Sun 22 Nov 13:03" canOpen />);
+    render(<ReportsView data={page()} asOf="Sun 22 Nov 13:03" now="2026-11-22T06:03:00.000Z" canOpen />);
     const more = screen.getByRole('button', { name: 'More' });
     expect(more).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(more);
@@ -113,7 +119,9 @@ describe('ReportsView', () => {
   });
 
   it('a Viewer sees the figures, but Preview and Open PDF are off with the reason (PRD §3)', () => {
-    render(<ReportsView data={page()} asOf="Sun 22 Nov 13:03" canOpen={false} />);
+    render(
+      <ReportsView data={page()} asOf="Sun 22 Nov 13:03" now="2026-11-22T06:03:00.000Z" canOpen={false} />,
+    );
     expect(screen.queryByRole('link', { name: /opens in a new tab/ })).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Preview' })[0]).toBeDisabled();
     fireEvent.click(card(/^Bangkok Airways/));
@@ -123,7 +131,46 @@ describe('ReportsView', () => {
   });
 
   it('no rows: the empty state', () => {
-    render(<ReportsView data={page({ rows: [] })} asOf="Sun 22 Nov 13:03" canOpen />);
+    render(
+      <ReportsView
+        data={page({ rows: [] })}
+        asOf="Sun 22 Nov 13:03"
+        now="2026-11-22T06:03:00.000Z"
+        canOpen
+      />,
+    );
     expect(screen.getByText('No client sites were watched this month')).toBeInTheDocument();
+  });
+});
+
+describe('Scheduled reports (S20b, D-083 item 8)', () => {
+  it('an Admin switches one off at once; the page refreshes', async () => {
+    actions.setScheduledReport.mockResolvedValue({ ok: true });
+    render(
+      <ReportsView data={page()} asOf="Sun 22 Nov 13:03" now="2026-11-22T06:03:00.000Z" canOpen canSwitch />,
+    );
+    expect(screen.getByRole('heading', { name: 'SCHEDULED REPORTS' })).toBeInTheDocument();
+    expect(screen.getByText('Next Mon 23 Nov 09:00 · switching off takes effect now')).toBeInTheDocument();
+    expect(screen.getByText('Next drafts Tue 1 Dec 06:00')).toBeInTheDocument();
+    const weekly = screen.getAllByRole('switch', { name: 'Weekly summary' })[0]!;
+    await act(async () => fireEvent.click(weekly));
+    expect(actions.setScheduledReport).toHaveBeenCalledWith({ kind: 'weekly', on: false });
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('anyone else sees the state with the reason the switches are locked', () => {
+    render(<ReportsView data={page()} asOf="Sun 22 Nov 13:03" now="2026-11-22T06:03:00.000Z" canOpen />);
+    expect(screen.getByText('Only an Admin can change this.')).toBeInTheDocument();
+    for (const s of screen.getAllByRole('switch')) expect(s).toHaveAttribute('aria-readonly', 'true');
+  });
+
+  it('the meta line names the clients that go out automatically', () => {
+    const data = page({ rows: [page().rows[0]!, { ...page().rows[1]!, delivery: 'auto' }] });
+    render(<ReportsView data={data} asOf="Sun 22 Nov 13:03" now="2026-11-22T06:03:00.000Z" canOpen />);
+    expect(
+      screen.getByText(
+        /ENEOS goes out automatically; the other client waits for their AM to review and send/,
+      ),
+    ).toBeInTheDocument();
   });
 });

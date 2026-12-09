@@ -33,6 +33,8 @@ import {
 import { monthLabel } from '../month';
 import { incidentsShort, REPORT_STATUS as STATUS, statusNote } from '../words';
 import type { ReportRow, ReportsPage } from '../page-data';
+import { deliveryMeta, scheduledCards } from '../scheduled';
+import { ScheduledReports } from './scheduled-reports';
 
 const STAT_ICONS = [<IconChartColumn key="u" />, <IconClock key="d" />, <IconBell key="i" />];
 
@@ -114,10 +116,16 @@ function RuleNote() {
 export function ReportsView({
   data,
   asOf,
+  now,
   canOpen,
+  canSwitch = false,
 }: {
   data: ReportsPage;
   asOf: string;
+  /** When the page was read (ISO), for the switches' next-run lines. */
+  now: string;
+  /** Only an Admin switches the scheduled reports (D-083 item 8). */
+  canSwitch?: boolean;
   /** Opening the PDF: Admins, Responders, Stakeholders; a Viewer sees the figures only (PRD §3 "Download uptime reports"). */
   canOpen: boolean;
 }) {
@@ -132,6 +140,9 @@ export function ReportsView({
   if (sheet && sheet !== last) setLast(sheet);
   const shown = sheet ?? last;
   const cards = useRef(new Map<string, HTMLButtonElement>());
+  const known = data.rows.filter((r) => r.delivery !== null);
+  const autoClients = known.filter((r) => r.delivery === 'auto').map((r) => r.client);
+  const delivery = known.length ? deliveryMeta(autoClients, known.length) : null;
 
   const [pending, startTransition] = useTransition();
   // the chosen month shows at once; the figures follow when the server answers
@@ -182,6 +193,7 @@ export function ReportsView({
             <span className="block">
               Monthly PDF per client in DxT branding, drafted on the 1st at 06:00 and refreshed when its
               figures change.
+              {delivery && ` ${delivery}`}
             </span>
           </>
         }
@@ -388,6 +400,12 @@ export function ReportsView({
           </div>
         )}
       </section>
+
+      <ScheduledReports
+        cards={scheduledCards(data.switches, autoClients, known.length, new Date(now))}
+        canSwitch={canSwitch}
+        ready={data.switches.ready}
+      />
 
       <Dialog
         open={sheet !== null}

@@ -47,6 +47,9 @@
     "features/organisation/actions.ts#setReportSettings": {
       "rpc": ["set_client_report_settings"]
     },
+    "features/reports/actions.ts#setScheduledReport": {
+      "rpc": ["set_scheduled_report"]
+    },
     "features/settings/actions.ts#inviteUser": {
       "rpc": ["invite_user"]
     },

@@ -4,7 +4,8 @@ import { bangkokMonth, aggregateUptime } from '@dxt/engine';
 import { formatDay, formatDuration, formatPercent, formatTime } from '@dxt/shared';
 import type { ReportFigures } from './figures';
 import { monthLabel, reportMonths } from './month';
-import { liveFigures, loadDrafts, loadReportClients } from './queries';
+import { liveFigures, loadDeliveries, loadDrafts, loadReportClients } from './queries';
+import { loadScheduledReports, type ScheduledReports } from './switches';
 import { incidentNote, rowWords, type ReportRowWords, type ReportStatus } from './words';
 
 /**
@@ -19,6 +20,8 @@ export interface ReportRow extends ReportRowWords {
   clientId: string;
   tier1: boolean;
   status: ReportStatus;
+  /** How its report goes (D-083); null until `migrate-production` adds the setting. */
+  delivery: 'auto' | 'am' | null;
 }
 
 export interface ReportsPage {
@@ -29,15 +32,19 @@ export interface ReportsPage {
   runningMonth: string;
   rows: ReportRow[];
   tiles: { label: string; value: string; caption: string }[];
+  /** The three scheduled-report switches (S20b, D-083 item 8). */
+  switches: ScheduledReports;
 }
 
 export async function loadReportsPage(db: DbClient, month: string, now: Date): Promise<ReportsPage> {
   const months = reportMonths(now);
   const running = month === months.running;
   const { to } = bangkokMonth(month, now);
-  const [clients, drafts] = await Promise.all([
+  const [clients, drafts, deliveries, switches] = await Promise.all([
     loadReportClients(db, to),
     running ? Promise.resolve(new Map()) : loadDrafts(db, month),
+    loadDeliveries(db),
+    loadScheduledReports(db),
   ]);
   const missing = clients.filter((c) => running || !drafts.get(c.id)?.figures);
   const live = await liveFigures(db, month, now, missing);
@@ -53,6 +60,7 @@ export async function loadReportsPage(db: DbClient, month: string, now: Date): P
       ...rowWords(f),
       clientId: c.id,
       tier1: c.sites.some((s) => s.tier === 1),
+      delivery: deliveries?.get(c.id) ?? null,
       status: running ? 'running' : draft ? (draft.figures ? 'draft' : 'unreadable') : 'not_drafted',
     });
   }
@@ -64,6 +72,7 @@ export async function loadReportsPage(db: DbClient, month: string, now: Date): P
     runningMonth: months.running,
     rows,
     tiles: tilesOf(figures, month, running, now),
+    switches,
   };
 }
 
