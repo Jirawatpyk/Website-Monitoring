@@ -82,7 +82,8 @@ describe('Clients · Monthly report (S20b, D-083)', () => {
     const status = await screen.findByText('Saved Acme’s report settings · logged');
     await waitFor(() => expect(status).toHaveFocus());
     expect(router.refresh).toHaveBeenCalled();
-  });
+    // types two fields key by key: slow under coverage instrumentation
+  }, 20_000);
 
   it('shows the refusal and keeps the dialog open', async () => {
     actions.setReportSettings.mockResolvedValue({ ok: false, message: 'Internal clients get no report.' });
