@@ -99,7 +99,9 @@ begin
   delete from public.check_results;
   delete from public.monitors;
   delete from public.sites;
-  -- S20: a monthly report references its client (on delete restrict).
+  -- S20: a monthly report references its client (on delete restrict). S20b: a send references its
+  -- report (its email row went with the notifications above).
+  delete from public.client_report_sends;
   delete from public.client_reports;
   delete from public.clients;
 end;
