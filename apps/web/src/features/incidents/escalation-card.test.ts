@@ -575,3 +575,57 @@ describe('escalationCardOf — Tier 1 L2 → Management (D-078, Incident board)'
     expect(down.button?.label).toBe('Escalate now · L2 (Management · Vee, Pim)');
   });
 });
+
+// S20c (D-067 as amended, Tao 18 Nov / 9 Dec): an SSL PROBLEM flagged Mon 21 Sep 09:00, its L1 sent
+// 10:00; a keyword took over Tue 22 Sep 14:02 and the PROBLEM ladder restarted. The page passes only the
+// current ladder's steps (`ofCurrentLadder`), so the first L1 isn't Sent.
+describe('escalationCardOf — a restarted PROBLEM ladder (S20c)', () => {
+  const PROBLEM: EscalationPlan = {
+    severity: 'problem',
+    tier: 1,
+    reminderMin: 60,
+    steps: [
+      { level: 0, delayMin: 0, targets: ['owner'], channels: ['chat', 'space', 'email'] },
+      { level: 1, delayMin: 60, targets: ['backup'], channels: ['chat', 'email'] },
+    ],
+  };
+  const restarted = {
+    ...base,
+    plan: PROBLEM,
+    severity: 'problem' as const,
+    detectedAt: '2026-09-21T09:00:00+07:00',
+    restartedAt: '2026-09-22T14:02:00+07:00',
+    engine: { stopped: false, since: null },
+    now: new Date('2026-09-22T14:10:00+07:00'),
+  };
+
+  it('L0 at the restart, L1 an hour later and not yet sent; one line under the rows', () => {
+    const card = escalationCardOf(restarted)!;
+    expect(card.rows.map((r) => [r.label, r.when, r.status])).toEqual([
+      ['L0', '0 min · 14:02', 'Sent 14:02'],
+      ['L1', '+60 min · 15:02', 'At 15:02 if unacked'],
+    ]);
+    expect(card.restartLine).toBe('Restarted 14:02 on a new cause — earlier steps are in the timeline.');
+    expect(card.nextLine).toBe('Next: L1 at 15:02 if still unacked.');
+  });
+
+  it('once the new L1 went, it reads Sent at its own time', () => {
+    const card = escalationCardOf({
+      ...restarted,
+      level: 1,
+      state: 'escalated',
+      now: new Date('2026-09-22T15:05:00+07:00'),
+      steps: [{ level: 1, at: '2026-09-22T15:02:00+07:00', sentBy: null }],
+    })!;
+    expect(card.rows[1]!.status).toBe('Sent 15:02');
+  });
+
+  it('seen the next day, the line carries its day', () => {
+    const card = escalationCardOf({ ...restarted, now: new Date('2026-09-23T09:00:00+07:00') })!;
+    expect(card.restartLine).toMatch(/^Restarted (Yesterday|Tue) .*14:02 on a new cause/);
+  });
+
+  it('no restart: no line', () => {
+    expect(escalationCardOf(base)!.restartLine).toBeNull();
+  });
+});

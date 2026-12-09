@@ -4,6 +4,7 @@ import {
   isInsideHours,
   ladderClockStart,
   nextOpening,
+  ofCurrentLadder,
   problemHoldUntil,
   scheduleOf,
 } from '@dxt/engine';
@@ -313,17 +314,6 @@ function clockOf(i: IncidentFacts): Date {
     alertedAt: i.alerted_at ? new Date(i.alerted_at) : null,
     restartedAt: i.ladder_restarted_at ? new Date(i.ladder_restarted_at) : null,
   });
-}
-
-/**
- * S20c: a `step_fired` of the incident's current ladder — the one its `restart` names (null before any
- * restart). The steps before a restart told people about another cause (D-067).
- */
-export function ofCurrentLadder(restartedAt: string | null | undefined, payload: unknown): boolean {
-  const r = (payload as { restart?: unknown } | null)?.restart;
-  const stepRestart = typeof r === 'string' ? Date.parse(r) : null;
-  const current = restartedAt ? Date.parse(restartedAt) : null;
-  return stepRestart === current;
 }
 
 /**

@@ -52,7 +52,13 @@ import {
   type TimelineItem,
 } from './model';
 import { loadOnCallNow } from './oncall-now';
-import { isEngineStopped, isInsideHours, minutesInsideHours, openEpisode } from '@dxt/engine';
+import {
+  isEngineStopped,
+  isInsideHours,
+  minutesInsideHours,
+  ofCurrentLadder,
+  openEpisode,
+} from '@dxt/engine';
 import { escalationPlanSchema, formatShortWhen, formatTime, type ResponseHours } from '@dxt/shared';
 import { loadResponseHours } from '@/server/escalation/response-hours';
 import { escalationCardOf, pendingClientUpdate, type EscalationCardView } from './escalation-card';
@@ -217,6 +223,8 @@ interface DetailRow extends IncidentRow {
   preventive_action: string | null;
   alerted_at: string | null;
   escalation_plan: unknown;
+  /** S20c: a new cause restarted the PROBLEM ladder here (D-067); absent before the migration. */
+  ladder_restarted_at?: string | null;
   l0: { is_active: boolean; role: string } | null;
   sites: IncidentRow['sites'] & {
     clients: { am_user_id: string | null; name: string; language: string; is_internal: boolean } | null;
@@ -458,21 +466,27 @@ export async function loadIncident(
   now: Date,
   sign: (path: string) => Promise<string | null>,
 ): Promise<IncidentDetail | null> {
-  const incident = await db
-    .from('incidents')
-    .select(
-      `id, number, state, severity, trigger, escalation_level, started_at, detected_at, acked_at, acked_by,
+  const read = (restart: boolean) => {
+    // A plain string: the row is typed by `overrideTypes` (two select strings send the parser too deep).
+    const cols: string = `id, number, state, severity, trigger, escalation_level, started_at, detected_at, acked_at, acked_by,
        recovered_at, resolved_at, resolved_by, auto_resolved, client_update_required, client_updated_at,
        client_update_due_at, client_updated_by, client_update_note, client_update_not_needed,
-       root_cause_category, root_cause, root_cause_fix, preventive_action, site_id, monitor_id, l0_user_id, alerted_at, escalation_plan,
+       root_cause_category, root_cause, root_cause_fix, preventive_action, site_id, monitor_id, l0_user_id, alerted_at, escalation_plan,${restart ? ' ladder_restarted_at,' : ''}
        l0:profiles!incidents_l0_user_id_fkey(is_active, role),
        sites!inner(name, tier, primary_owner_id, backup_owner_id, is_active,
          monitors(id, url, is_primary, timeout_ms, allowed_redirect_domains),
-         clients(am_user_id, name, language, is_internal))`,
-    )
-    .eq('id', incidentId)
-    .maybeSingle()
-    .overrideTypes<DetailRow, { merge: false }>();
+         clients(am_user_id, name, language, is_internal))`;
+    return db
+      .from('incidents')
+      .select(cols)
+      .eq('id', incidentId)
+      .maybeSingle()
+      .overrideTypes<DetailRow, { merge: false }>();
+  };
+  // S20c: `ladder_restarted_at` (D-067). A deploy runs before migrate-production adds it (42703): the
+  // page reads without it — no ladder has restarted yet.
+  let incident = await read(true);
+  if (incident.error?.code === '42703') incident = await read(false);
   if (incident.error) throw new Error(`incident: ${incident.error.message}`);
   const i = incident.data;
   if (!i) return null;
@@ -695,6 +709,7 @@ export async function loadIncident(
       state: i.state,
       detectedAt: i.detected_at,
       alertedAt: i.alerted_at,
+      restartedAt: i.ladder_restarted_at ?? null,
       ackedAt: i.acked_at,
       mutedAtDetection,
       episodes: drops,
@@ -706,7 +721,12 @@ export async function loadIncident(
       problemSince: stillFailing ? formatShortWhen(new Date(stillFailing.since), now) : null,
       steps: ladderEvents
         .filter(
-          (e) => e.type === 'step_fired' && e.payload.reminder !== true && e.payload.severity === i.severity,
+          (e) =>
+            e.type === 'step_fired' &&
+            e.payload.reminder !== true &&
+            e.payload.severity === i.severity &&
+            // S20c: the current ladder only; the steps before a restart stay in the timeline.
+            ofCurrentLadder(i.ladder_restarted_at, e.payload),
         )
         .map((e) => ({
           level: typeof e.payload.level === 'number' ? e.payload.level : 0,

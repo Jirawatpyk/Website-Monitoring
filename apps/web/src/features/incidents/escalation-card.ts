@@ -70,6 +70,11 @@ export interface EscalationCardView {
   back: string | null;
   /** While it waits for an ack and the engine runs: "Next: L2 at 03:01 if still unacked." (§30.8, §31.7). */
   nextLine: string | null;
+  /**
+   * S20c (D-067 as amended): "Restarted 14:02 on a new cause — earlier steps are in the timeline." The
+   * rows above are the restarted ladder; the steps before it stay in the timeline.
+   */
+  restartLine: string | null;
   button: EscalateButton | null;
   footer: string;
   /** The facts strip's ESCALATION cell (Incident board): "L1 · Ploy + Tao" / "Stopped · acked", and what comes next. */
@@ -169,6 +174,11 @@ export function escalationCardOf(input: {
   state: string;
   detectedAt: string;
   alertedAt: string | null;
+  /**
+   * S20c: a new cause restarted the PROBLEM ladder here (D-067). The caller passes only the steps of
+   * the current ladder (`ofCurrentLadder`); the clock and L0 run from this.
+   */
+  restartedAt?: string | null;
   /** The incident's drops: the clock counts only the minutes it was down (D-058). */
   episodes?: readonly Episode[];
   /** The page's time: a time on another day carries its day ("Yesterday 10:15", spec §13). */
@@ -192,9 +202,11 @@ export function escalationCardOf(input: {
 }): EscalationCardView | null {
   const { plan } = input;
   if (!plan) return null;
+  const restartedAt = input.restartedAt ? new Date(input.restartedAt) : null;
   const start = ladderClockStart({
     detectedAt: new Date(input.detectedAt),
     alertedAt: input.alertedAt ? new Date(input.alertedAt) : null,
+    restartedAt,
   });
   // After a relapse the levels still to come count from it, with the earlier drops' minutes (D-058).
   const clock = ladderClockOf({
@@ -402,6 +414,9 @@ export function escalationCardOf(input: {
       !input.engine.stopped && waiting && next && due.get(next.level)
         ? `Next: L${next.level} at ${formatTime(due.get(next.level)!)} if still unacked.`
         : null,
+    restartLine: restartedAt
+      ? `Restarted ${hhmm(restartedAt)} on a new cause — earlier steps are in the timeline.`
+      : null,
     button:
       stopped && next && input.canAct
         ? {

@@ -6,6 +6,7 @@ import {
   ladderClockOf,
   ladderClockStart,
   ladderDue,
+  ofCurrentLadder,
   problemHoldUntil,
   scheduleOf,
   type LadderDue,
@@ -409,6 +410,21 @@ describe('a new cause restarts the PROBLEM ladder (S20c, D-067)', () => {
   ])('ladderClockStart takes the latest of detected, alerted and restarted: %s', (_, over, want) => {
     const alertedAt = 'restartedAt' in over && over.restartedAt ? bkk('2026-09-25T10:30:00') : null;
     expect(ladderClockStart({ detectedAt: bkk('2026-09-25T09:48:41'), alertedAt, ...over })).toEqual(want);
+  });
+
+  it.each([
+    ['before any restart, a step with no stamp', null, {}, true],
+    ['before any restart, a null stamp', null, { restart: null }, true],
+    ['after a restart, a step of the first ladder', restartedAt, {}, false],
+    ['after a restart, a step of this ladder', restartedAt, { restart: '2026-09-22T14:02:00+07:00' }, true],
+    [
+      'after a second restart, a step of the first restart',
+      '2026-09-23T07:02:00Z',
+      { restart: restartedAt },
+      false,
+    ],
+  ])('ofCurrentLadder: %s', (_, restart, payload, want) => {
+    expect(ofCurrentLadder(restart, payload)).toBe(want);
   });
 
   it('the stored clock runs from the restart, nothing carried', () => {

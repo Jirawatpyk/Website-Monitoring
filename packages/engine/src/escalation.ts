@@ -77,6 +77,19 @@ export function ladderClockStart(i: {
   );
 }
 
+/**
+ * S20c: a `step_fired` event of the incident's current ladder — the one its `payload.restart` names
+ * (null / absent before any restart, as `engine_fire_step` stamps it). The steps before a restart told
+ * people about another cause (D-067): "told already", "Already told" and the card's Sent read only these.
+ * An equality, not a time comparison (a step an overlapping run fired just before the restart).
+ */
+export function ofCurrentLadder(restartedAt: string | null | undefined, payload: unknown): boolean {
+  const r = (payload as { restart?: unknown } | null | undefined)?.restart;
+  const stepRestart = typeof r === 'string' ? Date.parse(r) : null;
+  const current = restartedAt ? Date.parse(restartedAt) : null;
+  return stepRestart === current;
+}
+
 type ClockInput = Pick<LadderInput, 'plan' | 'detectedAt' | 'carriedMin' | 'hours'>;
 
 /** Minutes on the clock between two times: wall minutes for Tier 1, response-hours minutes else. */

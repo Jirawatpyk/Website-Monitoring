@@ -14,6 +14,7 @@ vi.mock('../hand-actions', () => ({
 const card = (over: Partial<EscalationCardView> = {}): EscalationCardView => ({
   title: 'Escalation · Tier 1 DOWN',
   nextLine: null,
+  restartLine: null,
   fact: { value: 'L0 · Ploy', caption: 'Engine down — nothing escalates on its own' },
   rows: [
     {
@@ -102,6 +103,22 @@ describe('EscalationCard (S12b, spec §30.6–8)', () => {
     );
     expect(screen.getByText(/Automatic escalation is running again/)).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('S20c: a restarted ladder says so under its rows, on every width', () => {
+    const line = 'Restarted 14:02 on a new cause — earlier steps are in the timeline.';
+    const { unmount } = render(
+      <EscalationCard card={card({ restartLine: line })} {...props} phone={false} />,
+    );
+    expect(screen.getByText(line)).toBeInTheDocument();
+    unmount();
+    render(<EscalationCard card={card({ restartLine: line })} {...props} phone />);
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it('no restart: no line', () => {
+    render(<EscalationCard card={card()} {...props} phone={false} />);
+    expect(screen.queryByText(/^Restarted /)).toBeNull();
   });
 
   it('the engine running and nothing sent by hand: nothing', () => {

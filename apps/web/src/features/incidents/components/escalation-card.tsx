@@ -169,6 +169,8 @@ export function EscalationCard({
             </li>
           ))}
         </ol>
+        {/* S20c (D-067): the ladder above restarted on a new cause; the earlier steps are in the timeline. */}
+        {card.restartLine && <p className="m-0 text-xs text-fg-secondary">{card.restartLine}</p>}
         {!phone && (
           <EscalateNow
             card={card}
