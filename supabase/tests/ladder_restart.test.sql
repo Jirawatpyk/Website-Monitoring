@@ -7,7 +7,7 @@
 --     a mute (p_notify false), a DOWN incident. (An ack that stands: new_cause.test.sql.)
 begin;
 \ir _helpers.psql
-select plan(66);
+select plan(67);
 
 select tests.clear_sites();
 update public.profiles set is_active = false where role = 'admin';
@@ -323,8 +323,8 @@ select is(
   'acknowledged L0', 'the ack stands: no undo');
 update public.incidents set state = 'resolved', resolved_at = now() where id = (select id from inc where name = 'x');
 
--- ── An ack given back stopped the restarted ladder before its L1: a later cause may restart it ─
--- (advisor, 9 Dec: else the level-1 rule refuses it and L1 fires at once, counting acknowledged time.)
+-- ── A cause that cleared before L1 comes back: no second restart, L1 goes at once (Tao, 9 Dec) ─
+-- (engine re-review M-a: a restart here would let a cause clearing one round an hour hold L1 off.)
 insert into inc values
   ('y', public.engine_open_incident('00000000-0000-0000-0000-0000000000b1', null, 'ssl', 'problem',
      now() - interval '2 hours', now() - interval '2 hours', now() - interval '2 hours', '{}', true));
@@ -350,9 +350,11 @@ select ok(public.engine_new_cause_incident((select id from inc where name = 'y')
   '{"summary": "slow, p50 4.2 s"}', true), 'a slow page 70 min after the restart');
 reset role;
 select is(
-  (select state::text || ' L' || escalation_level || ' ' || (ladder_restarted_at = now() + interval '70 minutes')::text
+  (select state::text || ' L' || escalation_level || ' ' || (ladder_restarted_at = now())::text
    from public.incidents where id = (select id from inc where name = 'y')),
-  'unacked L0 true', 'the ack is set aside again and the ladder restarts (not L1 at once on the old clock)');
+  'unacked L0 true', 'the ack is set aside again, but no second restart: the first restart''s clock stands');
+select ok(public.engine_fire_step((select id from inc where name = 'y'), 1::smallint, now() + interval '70 minutes', '{}'),
+  'so L1 is overdue and goes on the next tick');
 update public.incidents set state = 'resolved', resolved_at = now() where id = (select id from inc where name = 'y');
 
 -- ── A mute, a DOWN incident ──────────────────────────────────────────────

@@ -847,7 +847,7 @@ Re-measure after S06 / S06b (the first slices heavy on screens) and adjust if sc
   4. D-067 records the restart (amended), with the 18 Nov date.
 - **Review:** engine-reviewer, message-checker, db-reviewer (the migration).
 - **Notes (evidence, 9 Dec 2026):** branch `slice/S20c-ladder-restart`.
-  - **Done-when 1:** `supabase/tests/ladder_restart.test.sql` (61 asserts). An SSL incident whose L1 paged the backup, acked, then a new cause → Unacked, L0, `ladder_restarted_at`. `engine_fire_step(L1, ladder_restarted_at + 60 min)` pages the backup again under `problem:L1:r<restart>`, and the first L1's rows are kept. Also covered:
+  - **Done-when 1:** `supabase/tests/ladder_restart.test.sql` (67 asserts). An SSL incident whose L1 paged the backup, acked, then a new cause → Unacked, L0, `ladder_restarted_at`. `engine_fire_step(L1, ladder_restarted_at + 60 min)` pages the backup again under `problem:L1:r<restart>`, and the first L1's rows are kept. Also covered:
     - no restart for the same cause inside 30 min, during a mute (`p_notify` false) or on a DOWN incident;
     - one restart per L1 delay, and only after the restarted L1 went;
     - a restart whose reply never went is undone, unless someone acked since;
