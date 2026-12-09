@@ -63,9 +63,18 @@ const alwaysOn = (tier: number) => TIER_CONFIG[tier as Tier]?.alwaysOn ?? false;
  * the moment its first alert went out once the mute was over (`incidents.alerted_at`). Pass it as
  * `detectedAt` to `ladderDue` / `scheduleOf` / `problemHoldUntil`; "Confirmed down" and "Down for"
  * stay counted from detection.
+ * S20c (D-067 as amended): a new cause on an expiry incident restarts its PROBLEM ladder from L0 —
+ * `incidents.ladder_restarted_at`, the latest of the three wins (the SQL sets it on PROBLEM incidents only).
  */
-export function ladderClockStart(i: { detectedAt: Date; alertedAt?: Date | null }): Date {
-  return i.alertedAt && i.alertedAt > i.detectedAt ? i.alertedAt : i.detectedAt;
+export function ladderClockStart(i: {
+  detectedAt: Date;
+  alertedAt?: Date | null;
+  restartedAt?: Date | null;
+}): Date {
+  return [i.alertedAt, i.restartedAt].reduce<Date>(
+    (latest, d) => (d && d > latest ? d : latest),
+    i.detectedAt,
+  );
 }
 
 type ClockInput = Pick<LadderInput, 'plan' | 'detectedAt' | 'carriedMin' | 'hours'>;
@@ -136,6 +145,8 @@ export function incidentLadderClock(
     resolved_at?: string | null;
     detected_at: string;
     alerted_at?: string | null;
+    /** S20c: where a new cause restarted the PROBLEM ladder (absent on a database before it). */
+    ladder_restarted_at?: string | null;
   },
   events: readonly IncidentEventRow[],
   plan: Pick<EscalationPlan, 'severity' | 'tier'>,
@@ -147,6 +158,7 @@ export function incidentLadderClock(
     clockStart: ladderClockStart({
       detectedAt: new Date(incident.detected_at),
       alertedAt: incident.alerted_at ? new Date(incident.alerted_at) : null,
+      restartedAt: incident.ladder_restarted_at ? new Date(incident.ladder_restarted_at) : null,
     }),
     tier: plan.tier,
     hours,
