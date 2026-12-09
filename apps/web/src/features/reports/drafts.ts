@@ -4,6 +4,7 @@ import { bangkokMonth } from '@dxt/engine';
 import type { ReportFigures } from './figures';
 import { previousMonth, monthKeyOf } from './month';
 import { liveFigures, loadDrafts, loadReportClients } from './queries';
+import { loadScheduledReports } from './switches';
 import { pdfModel } from './words';
 
 /**
@@ -47,6 +48,8 @@ export type DraftsResult = {
   failed: number;
   /** Left for the next run: no print starts after `DRAFTS_BUDGET_MS`, so the run always reports. */
   deferred: number;
+  /** The "Monthly client report" switch is off (D-083 item 8): no drafts and no automatic sends. */
+  off?: true;
 };
 
 export async function runReportDrafts(
@@ -60,6 +63,19 @@ export async function runReportDrafts(
   // the drafts are made from 06:00 on the 1st (board Reports), once the last day's rollups are in
   if (now.getTime() - to.getTime() < DRAFTS_FROM_MS) {
     return { ok: true, month, clients: 0, made: 0, refreshed: 0, unchanged: 0, failed: 0, deferred: 0 };
+  }
+  if (!(await loadScheduledReports(db)).monthly) {
+    return {
+      ok: true,
+      month,
+      clients: 0,
+      made: 0,
+      refreshed: 0,
+      unchanged: 0,
+      failed: 0,
+      deferred: 0,
+      off: true,
+    };
   }
   const clients = await loadReportClients(db, to);
   const [figures, drafts] = await Promise.all([liveFigures(db, month, now, clients), loadDrafts(db, month)]);

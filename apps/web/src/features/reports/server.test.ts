@@ -102,6 +102,19 @@ describe('runReportDrafts (D-073 item 13)', () => {
     expect(f.calls).toHaveLength(0);
   });
 
+  it('makes nothing while the Monthly client report switch is off (S20b, D-083 item 8)', async () => {
+    const f = db({ 'organisation_settings.select': { data: { client_reports_on: false } } });
+    const r = await runReportDrafts(f.db, NOW, render);
+    expect(r).toMatchObject({ ok: true, month: '2026-10', clients: 0, made: 0, off: true });
+    expect(f.storageCalls).toHaveLength(0);
+    expect(f.calls.filter((c) => c.table !== 'organisation_settings')).toHaveLength(0);
+  });
+
+  it('a switch it can’t read counts as on', async () => {
+    const f = db({ 'organisation_settings.select': { data: null, error: { code: '42703', message: 'x' } } });
+    expect(await runReportDrafts(f.db, NOW, render)).toMatchObject({ made: 1 });
+  });
+
   it('makes a missing draft: the PDF into the bucket, the figures into client_reports', async () => {
     const f = db();
     const r = await runReportDrafts(f.db, NOW, render);

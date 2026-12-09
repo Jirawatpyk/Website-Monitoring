@@ -5,3 +5,4 @@ export { loadReportsPage, type ReportsPage, type ReportRow, type ReportStatus } 
 export { reportPdfHandler } from './pdf-route';
 export { pdfPrinter, renderReportPdf } from './pdf/render';
 export { getReportsSummary } from './summary';
+export { loadScheduledReports, type ScheduledReports } from './switches';
