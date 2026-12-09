@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type * as Aura from '@jirawatpyk/aura-react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReportRow } from '../page-data';
 import { sendView } from '../send-state';
@@ -9,7 +10,7 @@ const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
 const toast = vi.hoisted(() => ({ success: vi.fn() }));
 vi.mock('@jirawatpyk/aura-react', async (orig) => ({
-  ...(await orig<typeof import('@jirawatpyk/aura-react')>()),
+  ...(await orig<typeof Aura>()),
   toast,
 }));
 

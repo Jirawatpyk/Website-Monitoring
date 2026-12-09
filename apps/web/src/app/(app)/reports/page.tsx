@@ -5,7 +5,7 @@ import { pickMonth, ReportsView } from '@/features/reports';
 import { loadReportsPage } from '@/features/reports/server';
 import { NoAccess } from '@/components/states';
 import { getAccess } from '@/lib/auth/session';
-import { serverEnv } from '@/lib/env';
+import { reportSenderAddress } from '@/lib/env';
 import { createClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Uptime reports' };
@@ -38,9 +38,7 @@ export default async function ReportsPage({
     id: access.profile.id,
     role: access.profile.role,
   });
-  // "reports@…" from "DxT Solutions <reports@…>" (D-083 item 7), for the confirm's From line
-  const from = serverEnv().REPORT_EMAIL_FROM ?? '';
-  const fromAddress = /<([^>]+)>/.exec(from)?.[1] ?? (from || 'reports@');
+
   return (
     <Container>
       <ReportsView
@@ -50,7 +48,7 @@ export default async function ReportsPage({
         canOpen={access.profile.role !== 'viewer'}
         canSwitch={access.profile.role === 'admin'}
         sender={access.profile.displayName}
-        fromAddress={fromAddress}
+        fromAddress={reportSenderAddress()}
       />
     </Container>
   );

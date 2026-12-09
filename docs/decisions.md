@@ -109,7 +109,7 @@ Decisions that settle a conflict between the PRD and the design spec, a conflict
    - "Sent monthly" (automatic) or "Draft, AM sends" (the default for every existing client).
    - Automatic needs at least one contact.
    - Setting it stamps `report_auto_since`. Only a month that closes after that time is sent automatically, so turning a client to automatic never mails an older month.
-3. **Who sends:** an Admin, or the client's AM in any role (Stakeholder or Responder, as S11's client update). The role matrix row "Send client reports / edit AM note" gives the Responder "own clients".
+3. **Who sends:** an Admin, or the client's AM in any role (Stakeholder or Responder, as S11's client update). The role matrix row "Send client reports / edit AM note" gives the Responder "own clients". So a Responder made Stakeholder no longer "now" gets "Send client reports for clients where you're Site AM" in the role-change email (the EmailAlert board's example predates this).
 4. **Automatic send:** from 09:00 Bangkok on the 1st, by the drafts cron.
    - A report held by the root-cause gate (D-073 item 7) shows "Held — sends once root causes are in", and sends itself on the first run after the last root cause is in, until the end of that month. No extra message: the Incident page already asks for the root cause.
    - At most one automatic send per report.

@@ -49,17 +49,15 @@ describe('buildAccountEmail (EmailAlert › Account · role change, spec §34)',
     expect(m.text).toContain('Role: Stakeholder (was Responder)');
     expect(m.text).toContain('Changed by: Tao · Fri 25 Sep 10:08');
     expect(m.text).toContain(
+      // D-083 item 3: a Responder AM sends its clients' reports already, so nothing is "now" here.
       [
-        'YOU CAN NOW',
-        '+ Send client reports for clients where you’re Site AM (none yet)',
-        '',
         'YOU CAN NO LONGER',
         '– Acknowledge or resolve incidents on your sites',
         '– Schedule maintenance or mute your sites',
         '– Mark client updates, except for clients where you’re Site AM',
         '',
         'YOU KEEP',
-        '· The dashboard and history, alerts and digests, uptime reports',
+        '· The dashboard and history, alerts and digests, uptime reports, client reports',
         '',
         'WHAT MOVED TO SOMEONE ELSE',
         'realme.link — owner · Ploy',
