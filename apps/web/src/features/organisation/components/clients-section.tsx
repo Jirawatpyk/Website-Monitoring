@@ -76,15 +76,15 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
     {
       key: 'count',
       label: 'Sites',
-      width: 80,
+      width: 64,
       align: 'end',
       render: (r) => <span className="tabular-nums">{r.count}</span>,
     },
-    { key: 'am', label: 'AM', width: 140, render: (r) => r.am },
+    { key: 'am', label: 'AM', width: 110, render: (r) => r.am },
     {
       key: 'report',
       label: 'Monthly report',
-      width: 200,
+      width: 170,
       render: (r) =>
         r.report ? (
           <span className="flex flex-col items-start gap-1 py-1">
@@ -96,13 +96,13 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
     {
       key: 'language',
       label: 'Language',
-      width: 100,
+      width: 90,
       render: (r) => <span className="text-fg-secondary">{r.language}</span>,
     },
     {
       key: 'edit',
       label: 'Actions',
-      width: 72,
+      width: 64,
       align: 'end',
       render: (r) =>
         r.edit ? (
