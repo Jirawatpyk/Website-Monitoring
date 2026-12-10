@@ -151,9 +151,15 @@ export function reportSendHandler(deps: SendRouteDeps = {}) {
     }
     const sent = await service()
       .from('client_report_sends')
-      .select('delivered_at')
+      .select('delivered_at, failed_at')
       .eq('id', String(data))
       .maybeSingle();
-    return json({ ok: true, sendId: data, delivered: !!sent.data?.delivered_at });
+    return json({
+      ok: true,
+      sendId: data,
+      delivered: !!sent.data?.delivered_at,
+      // the provider refused it for good on the first try (staging run, 10 Dec): say so, not "on its way"
+      failed: !!sent.data?.failed_at,
+    });
   };
 }

@@ -66,9 +66,19 @@ export function SendDialog({
         ok?: boolean;
         message?: string;
         delivered?: boolean;
+        failed?: boolean;
       } | null;
       if (!res?.ok || !body?.ok) {
         setFailure(body?.message ?? 'Couldn’t send. Check your connection and try again.');
+        return;
+      }
+      if (body.failed) {
+        // logged and frozen, but the email didn't go: the row says "Send failed — try again"
+        toast.error(`The email to ${row.client} couldn’t be sent`, {
+          description: 'Nothing reached the client. Try again from the row · logged in the audit log.',
+        });
+        onClose();
+        router.refresh();
         return;
       }
       // "Sent" means delivered (D-083 item 6): until the email has gone it is on its way.

@@ -56,7 +56,11 @@ function deps(
       return { rpc, from: () => q } as unknown as DbClient;
     },
     service: () => {
-      const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: { delivered_at: null } }) };
+      const q = {
+        select: () => q,
+        eq: () => q,
+        maybeSingle: async () => ({ data: { delivered_at: null, failed_at: null } }),
+      };
       return { storage: { from: () => ({ upload, remove }) }, from: () => q } as unknown as DbClient;
     },
     render: render as never,
@@ -82,7 +86,7 @@ describe('POST /api/reports/[clientId]/[month]/send', () => {
     );
     expect(res.status).toBe(200);
     // not delivered yet in this fake: the toast says "on its way" (D-083 item 6)
-    expect(await res.json()).toEqual({ ok: true, sendId: 's1', delivered: false });
+    expect(await res.json()).toEqual({ ok: true, sendId: 's1', delivered: false, failed: false });
     const path = `${CLIENT}/2026-10/sent-${NOW.getTime()}.pdf`;
     expect(d.render).toHaveBeenCalledWith({ printed: { amNote: 'ขอบคุณ' } });
     expect(d.upload).toHaveBeenCalledWith(path, expect.any(Buffer), {

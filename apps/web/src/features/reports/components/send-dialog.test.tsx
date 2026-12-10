@@ -8,7 +8,7 @@ import { SendDialog } from './send-dialog';
 
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
-const toast = vi.hoisted(() => ({ success: vi.fn() }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('@jirawatpyk/aura-react', async (orig) => ({
   ...(await orig<typeof Aura>()),
   toast,
@@ -53,6 +53,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   refresh.mockReset();
   toast.success.mockReset();
+  toast.error.mockReset();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -162,5 +163,22 @@ describe('SendDialog after a failed send with a note', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('Note already printed on the PDF: “ขอบคุณครับ”');
     expect(within(dialog).queryByLabelText(/Note from your account manager/)).toBeNull();
+  });
+});
+
+describe('SendDialog when the provider refuses at once', () => {
+  it('says the email couldn’t be sent, not that it is on its way', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, sendId: 's1', delivered: false, failed: true }), {
+        status: 200,
+      }),
+    );
+    render(
+      <SendDialog open row={row()} month="2026-08" sender="Tao" fromAddress="reports@" onClose={vi.fn()} />,
+    );
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Send/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(toast.error.mock.calls[0]![0]).toContain('couldn’t be sent');
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });
