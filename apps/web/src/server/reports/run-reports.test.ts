@@ -255,6 +255,34 @@ describe('runReports (S14, D-056)', () => {
     expect(queued(d).map((q) => q.p_kind)).toEqual(['daily']);
   });
 
+  it('a switched-off report isn’t queued; an off digest still pings its check (S20b, D-083 item 8)', async () => {
+    const ping = vi.fn().mockResolvedValue(undefined);
+    const d = db({
+      'organisation_settings.select': { data: { daily_digest_on: false, weekly_summary_on: false } },
+    });
+    const r = await runReports(deps(d, { ping, reportsPingUrl: 'https://hc.example.test/reports' }), NOW);
+    expect(r).toMatchObject({ ok: true, daily: 'off', weekly: 'off' });
+    expect(queued(d)).toEqual([]);
+    expect(ping).toHaveBeenCalledWith('https://hc.example.test/reports', 'ok');
+  });
+
+  it('only the weekly off: the Monday digest still goes', async () => {
+    // The weekly facts read the response hours from the same row.
+    const d = db({
+      'organisation_settings.select': {
+        data: {
+          weekly_summary_on: false,
+          response_start: '09:00:00',
+          response_end: '18:00:00',
+          response_days: [1, 2, 3, 4, 5],
+        },
+      },
+    });
+    const r = await runReports(deps(d), NOW);
+    expect(r).toMatchObject({ daily: 'queued', weekly: 'off' });
+    expect(queued(d).map((q) => q.p_kind)).toEqual(['daily']);
+  });
+
   it('nobody added: one email to the CEO, no Cc (D-081)', async () => {
     const d = db();
     await runReports(deps(d), NOW);

@@ -10,6 +10,7 @@
     "src/app/api/monitor-test/sin/route.ts": { "regions": ["sin1"], "maxDuration": 60 },
     "src/app/api/monitor-test/tyo/route.ts": { "regions": ["hnd1"], "maxDuration": 60 },
     "src/app/api/reports/[clientId]/[month]/route.ts": { "memory": 2048, "maxDuration": 60 },
+    "src/app/api/reports/[clientId]/[month]/send/route.ts": { "memory": 2048, "maxDuration": 60 },
     "src/app/api/cron/report-drafts/route.ts": { "memory": 2048, "maxDuration": 300 }
   },
   "crons": [

@@ -3,20 +3,18 @@ import { CardSkeleton, PageHeaderSkeleton, PageSkeleton } from '@/components/sta
 
 /**
  * While `/reports` loads, the page's own shapes (MReports, §42 item 10): the header (the month switch
- * under it on a phone), the stats 2 + 1 on a phone and 3 from md, then skeleton cards below xl (two per
- * row from md) and the table from xl.
+ * under it on a phone), the stats 2 × 2 on a phone and 4 from md (S20b "Reports sent"), then skeleton cards
+ * below xl (two per row from md) and the table from xl, then the Scheduled reports cards.
  */
 export default function Loading() {
   return (
     <Container>
       <PageSkeleton label="Loading uptime reports">
         <PageHeaderSkeleton actions={1} actionFullOnPhone phoneBar="title" />
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4" aria-hidden>
-          <CardSkeleton lines={2} />
-          <CardSkeleton lines={2} />
-          <div className="max-md:col-span-2">
-            <CardSkeleton lines={2} />
-          </div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4" aria-hidden>
+          {Array.from({ length: 4 }, (_, i) => (
+            <CardSkeleton key={i} lines={2} />
+          ))}
         </div>
         <div className="flex flex-col gap-3" aria-hidden>
           <Skeleton variant="text" width="40%" />
@@ -29,6 +27,11 @@ export default function Loading() {
         </div>
         <div className="max-xl:hidden">
           <CardSkeleton lines={10} />
+        </div>
+        <div className="grid gap-4 md:grid-cols-3" aria-hidden>
+          {Array.from({ length: 3 }, (_, i) => (
+            <CardSkeleton key={i} lines={3} />
+          ))}
         </div>
       </PageSkeleton>
     </Container>

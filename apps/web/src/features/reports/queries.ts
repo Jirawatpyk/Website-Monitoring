@@ -1,6 +1,7 @@
 import 'server-only';
 import type { DbClient } from '@dxt/db';
 import { DROP_EVENT_TYPES, bangkokMonth, type Span } from '@dxt/engine';
+import type { SendRecord } from './send-state';
 import type { Tier } from '@dxt/shared';
 import { maintenanceSpansBySite } from '@/features/sites/server';
 import { fetchAllPages } from '@/lib/csv';
@@ -202,11 +203,100 @@ export async function liveFigures(
 }
 
 export interface StoredDraft {
+  id: string;
   clientId: string;
   generatedAt: string;
   storagePath: string;
+  /** S20b: sent at least once, so never reprinted (null before migrate-production adds it). */
+  frozenAt: string | null;
+  /** S20b: the AM note printed on the sent file. */
+  amNote: string | null;
+  /** S20b: the live figures differ from the frozen ones. */
+  figuresChangedAt: string | null;
   /** Null when the stored shape no longer parses. */
   figures: ReportFigures | null;
+}
+
+/**
+ * Each client's report delivery (S20b, D-083). Until `migrate-production` adds it (the deploy runs
+ * first) null, and the page words no delivery.
+ */
+export interface ClientDelivery {
+  delivery: 'auto' | 'am';
+  autoSince: string | null;
+  amUserId: string | null;
+}
+
+export async function loadDeliveries(db: DbClient): Promise<Map<string, ClientDelivery> | null> {
+  const { data, error } = await db
+    .from('clients')
+    .select('id, report_delivery, report_auto_since, am_user_id')
+    .eq('is_internal', false);
+  if (error) {
+    console.error(JSON.stringify({ event: 'report_delivery_unreadable', code: error.code }));
+    return null;
+  }
+  return new Map(
+    data.map((c) => [
+      c.id,
+      {
+        delivery: c.report_delivery === 'auto' ? 'auto' : 'am',
+        autoSince: c.report_auto_since,
+        amUserId: c.am_user_id,
+      },
+    ]),
+  );
+}
+
+/** The sends of these reports, without addresses (S20b; every staff role reads them). Empty before the table exists. */
+export async function loadSends(
+  db: DbClient,
+  reportIds: readonly string[],
+): Promise<Map<string, SendRecord[]>> {
+  const out = new Map<string, SendRecord[]>();
+  if (!reportIds.length) return out;
+  const { data, error } = await db
+    .from('client_report_sends')
+    .select(
+      'report_id, kind, delivered_at, failed_at, created_at, by:profiles!client_report_sends_sent_by_fkey(display_name)',
+    )
+    .in('report_id', [...reportIds]);
+  if (error) {
+    console.error(JSON.stringify({ event: 'report_sends_unreadable', code: error.code }));
+    return out;
+  }
+  for (const s of data) {
+    const list = out.get(s.report_id) ?? [];
+    list.push({
+      kind: s.kind === 'auto' || s.kind === 'resend' ? s.kind : 'manual',
+      deliveredAt: s.delivered_at,
+      failedAt: s.failed_at,
+      createdAt: s.created_at,
+      by: s.by?.display_name ?? null,
+    });
+    out.set(s.report_id, list);
+  }
+  return out;
+}
+
+/** Each client's report contacts this person may read (an Admin, or the client's AM); null when unreadable. */
+export async function loadContacts(db: DbClient): Promise<Map<string, string[]> | null> {
+  const { data, error } = await db.from('client_report_contacts').select('client_id, email').order('email');
+  if (error) return null;
+  const out = new Map<string, string[]>();
+  for (const c of data) out.set(c.client_id, [...(out.get(c.client_id) ?? []), c.email]);
+  return out;
+}
+
+interface DraftRow {
+  id: string;
+  client_id: string;
+  generated_at: string;
+  storage_path: string;
+  figures: unknown;
+  frozen_at?: string | null;
+  am_note?: string | null;
+  figures_changed_at?: string | null;
 }
 
 /** The drafts stored for a month (`client_reports`, D-073 item 11). */
@@ -215,19 +305,28 @@ export async function loadDrafts(
   monthKey: string,
   clientId?: string,
 ): Promise<Map<string, StoredDraft>> {
-  let q = db
-    .from('client_reports')
-    .select('client_id, generated_at, storage_path, figures')
-    .eq('month', `${monthKey}-01`);
-  if (clientId) q = q.eq('client_id', clientId);
-  const rows = must(await q, 'client_reports');
+  const read = (cols: string) => {
+    let q = db.from('client_reports').select(cols).eq('month', `${monthKey}-01`);
+    if (clientId) q = q.eq('client_id', clientId);
+    return q.overrideTypes<DraftRow[], { merge: false }>();
+  };
+  let res = await read(
+    'id, client_id, generated_at, storage_path, figures, frozen_at, am_note, figures_changed_at',
+  );
+  // The deploy runs before `migrate-production` (S20b): without the new columns nothing is frozen yet.
+  if (res.error?.code === '42703') res = await read('id, client_id, generated_at, storage_path, figures');
+  const rows = must(res, 'client_reports');
   return new Map(
     (rows ?? []).map((r) => [
       r.client_id,
       {
+        id: r.id,
         clientId: r.client_id,
         generatedAt: r.generated_at,
         storagePath: r.storage_path,
+        frozenAt: r.frozen_at ?? null,
+        amNote: r.am_note ?? null,
+        figuresChangedAt: r.figures_changed_at ?? null,
         figures: parseFigures(r.figures),
       },
     ]),

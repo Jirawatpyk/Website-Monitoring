@@ -1,24 +1,14 @@
 'use client';
 
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  DataTable,
-  Dialog,
-  Progress,
-  Select,
-  Textarea,
-  type DataTableColumn,
-} from '@jirawatpyk/aura-react';
-import { IconCheck, IconPlus } from '@jirawatpyk/aura-react/icons';
+import { Alert, Badge, Button, Card, Dialog, Progress, Select, Textarea } from '@jirawatpyk/aura-react';
+import { IconCheck } from '@jirawatpyk/aura-react/icons';
 import { useRouter } from 'next/navigation';
 import { FOCUS_TARGET } from '@/components/focus-target';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { UnsavedBar } from '@/components/unsaved-bar';
 import { SECTION_HEADING, SettingsHeader, ViewOnlyLine } from '@/features/settings';
 import { saveResponseHours } from '../actions';
+import { ClientsSection } from './clients-section';
 import { ForbiddenSection } from './forbidden-section';
 import { HolidaysSection } from './holidays-section';
 import { WeeklySection } from './weekly-section';
@@ -35,7 +25,6 @@ import {
   RETENTION,
   tierCards,
   TIME_OPTIONS,
-  type ClientRow,
   type DaySet,
   type Hours,
   type HoursDiff,
@@ -164,7 +153,7 @@ export function OrganisationPageView({ data }: { data: OrganisationData }) {
         </span>
       </section>
 
-      <ClientsSection rows={clientRows(data.clients)} />
+      <ClientsSection rows={clientRows(data.clients)} now={data.now} />
 
       <HolidaysSection holidays={data.holidays} hours={data.hoursNow} now={new Date(data.now)} />
       <ForbiddenSection phrases={data.phrases} liveSites={data.sites.length} />
@@ -374,81 +363,6 @@ function SaveHoursDialog({
         )}
       </div>
     </Dialog>
-  );
-}
-
-function ClientsSection({ rows }: { rows: ClientRow[] }) {
-  const columns: DataTableColumn<ClientRow>[] = [
-    {
-      key: 'name',
-      label: 'Client',
-      grow: 1,
-      minWidth: 160,
-      render: (r) => (
-        <span className="flex min-w-0 flex-col leading-tight">
-          <span className="font-medium">{r.name}</span>
-          <span className="truncate text-xs text-fg-secondary">{r.sitesLine}</span>
-        </span>
-      ),
-    },
-    {
-      key: 'count',
-      label: 'Sites',
-      width: 80,
-      align: 'end',
-      render: (r) => <span className="tabular-nums">{r.count}</span>,
-    },
-    { key: 'am', label: 'AM', width: 140, render: (r) => r.am },
-    {
-      key: 'language',
-      label: 'Language',
-      width: 110,
-      render: (r) => <span className="text-fg-secondary">{r.language}</span>,
-    },
-  ];
-  return (
-    <section
-      id="clients"
-      className="flex scroll-mt-18 lg:scroll-mt-4 flex-col gap-3"
-      aria-labelledby="clients-h"
-    >
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
-        <div className="flex flex-col gap-1 md:flex-row md:items-baseline md:gap-3">
-          <h2 id="clients-h" className={HEADING}>
-            <span className="md:hidden">CLIENTS · {rows.length}</span>
-            <span className="hidden md:inline">Clients</span>
-          </h2>
-          <span className="text-sm text-fg-secondary">
-            Who has sites with us, their account manager and report language.
-          </span>
-        </div>
-        <div className="hidden items-center gap-2.5 md:flex">
-          <span className="text-xs text-fg-secondary">New clients are created with their first site</span>
-          <Button variant="secondary" size="sm" touchHeight icon={<IconPlus />} href="/sites/new">
-            Add client
-          </Button>
-        </div>
-      </div>
-      <div className="hidden md:block">
-        <DataTable label="Clients" rowKey="name" columns={columns} rows={rows} rowHeight="auto" />
-      </div>
-      <ul className="m-0 flex list-none flex-col overflow-hidden rounded-aura-lg border border-border-default bg-bg-surface p-0 md:hidden">
-        {rows.map((r) => (
-          <li
-            key={r.name}
-            className="flex min-h-16 items-center justify-between gap-3 border-b border-border-subtle px-3.5 py-2.5 last:border-b-0"
-          >
-            <span className="flex min-w-0 flex-col">
-              <span className="font-medium">{r.name}</span>
-              <span className="truncate text-xs text-fg-secondary">
-                {r.am === '—' ? r.sitesLine : `${r.sitesLine} · AM ${r.am}`}
-              </span>
-            </span>
-            <span className="shrink-0 text-sm text-fg-secondary">{r.language}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 

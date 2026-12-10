@@ -16,6 +16,8 @@ import {
   saveHoursSchema,
   setWeeklySchema,
   type SetWeeklyInput,
+  setReportSettingsSchema,
+  type SetReportSettingsInput,
   type AddHolidayInput,
   type RenameHolidayInput,
   type SaveHoursInput,
@@ -214,6 +216,49 @@ export async function setWeekly(input: SetWeeklyInput, { db }: OrganisationDeps)
   // The deploy runs before `migrate-production`: for those minutes the function doesn't exist yet.
   if (error.code === 'PGRST202')
     return { ok: false, message: 'The list can’t be changed for a minute — try again shortly.' };
+  return { ok: false, message: 'Couldn’t save. Check your connection and try again.' };
+}
+
+// ── Client report settings (S20b, D-083) ────────────────────────────────────
+
+/** Hints `set_client_report_settings` raises whose message is already the sentence to show. */
+const REPORT_WORDS = new Set([
+  'note_required',
+  'note_too_long',
+  'bad_delivery',
+  'bad_language',
+  'bad_email',
+  'too_many',
+  'no_contacts',
+  'internal_client',
+]);
+
+/**
+ * A client's report delivery, language and contacts in one SQL call (Admin, a note, one
+ * `client.report_settings` audit row). The drafts cron reads them each run.
+ */
+export async function setReportSettings(
+  input: SetReportSettingsInput,
+  { db }: OrganisationDeps,
+): Promise<SaveHoursResult> {
+  const parsed = setReportSettingsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  const { error } = await db.rpc('set_client_report_settings', {
+    p_client_id: parsed.data.clientId,
+    p_delivery: parsed.data.delivery,
+    p_language: parsed.data.language,
+    p_emails: parsed.data.emails,
+    p_note: parsed.data.note,
+  });
+  if (!error) return { ok: true };
+  if (error.code === '42501')
+    return { ok: false, message: 'Only an Admin can change who gets client reports.' };
+  if (error.code === 'P0002')
+    return { ok: false, message: 'That client no longer exists — reload the page.' };
+  if (error.hint && REPORT_WORDS.has(error.hint)) return { ok: false, message: `${error.message}.` };
+  // The deploy runs before `migrate-production`: for those minutes the function doesn't exist yet.
+  if (error.code === 'PGRST202')
+    return { ok: false, message: 'Report settings can’t be changed for a minute — try again shortly.' };
   return { ok: false, message: 'Couldn’t save. Check your connection and try again.' };
 }
 

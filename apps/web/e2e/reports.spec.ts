@@ -46,7 +46,7 @@ test.describe('Uptime reports (local Supabase)', () => {
         .first()
         .click();
       scope = page.getByRole('dialog');
-      await expect(scope).toContainText('Sending from here comes later');
+      await expect(scope).toContainText(/Month still running — the report drafts on 1 \w{3}\./);
     } else {
       scope = page
         .locator('tr:visible')
@@ -55,7 +55,8 @@ test.describe('Uptime reports (local Supabase)', () => {
     }
     const send = scope.getByRole('button', { name: 'Send' });
     await expect(send).toBeDisabled();
-    if (!phone) await expect(send).toHaveAttribute('title', /Sending from here comes later/);
+    if (!phone)
+      await expect(send).toHaveAttribute('title', /Month still running — the report drafts on 1 \w{3}\./);
 
     const href = await scope
       .getByRole('link', { name: /opens in a new tab/ })

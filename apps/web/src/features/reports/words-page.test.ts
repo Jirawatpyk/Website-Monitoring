@@ -36,3 +36,13 @@ describe('page words (§42 item 8)', () => {
     expect(nextMonth('2026-12')).toBe('2027-01');
   });
 });
+
+describe('statusNote with the Monthly switch off (D-083 item 8)', () => {
+  it('promises no draft', () => {
+    expect(statusNote('not_drafted', '2026-10', false)).toBeNull();
+    const running = statusNote('running', '2026-12', false);
+    expect(running).toContain('monthly reports are switched off');
+    expect(running).not.toContain('draft');
+    expect(statusNote('running', '2026-12')).toContain('until the 1 Jan draft');
+  });
+});

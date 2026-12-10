@@ -10,6 +10,7 @@ import type {
   RemovePhraseInput,
   RenameHolidayInput,
   SaveHoursInput,
+  SetReportSettingsInput,
   SetWeeklyInput,
 } from './schemas';
 
@@ -76,6 +77,15 @@ export async function setWeeklySummary(input: SetWeeklyInput): Promise<m.SaveHou
     return { ok: false, message: 'Only an Admin can change who gets the weekly summary.' };
   const result = await m.setWeekly(input, { db: await createClient() });
   if (result.ok) revalidatePath('/settings/organisation');
+  return result;
+}
+
+/** A client's report delivery, language and contacts with a note (S20b, D-083; audited in SQL). */
+export async function setReportSettings(input: SetReportSettingsInput): Promise<m.SaveHoursResult> {
+  if (!(await isAdmin())) return { ok: false, message: 'Only an Admin can change who gets client reports.' };
+  const result = await m.setReportSettings(input, { db: await createClient() });
+  // The Reports page words each client's delivery.
+  if (result.ok) for (const path of ['/settings/organisation', '/reports']) revalidatePath(path);
   return result;
 }
 

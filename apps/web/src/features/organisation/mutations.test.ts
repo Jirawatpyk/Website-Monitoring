@@ -7,6 +7,7 @@ import {
   removePhrase,
   renameHoliday,
   saveHours,
+  setReportSettings,
   setWeekly,
   type OrganisationDeps,
 } from './mutations';
@@ -45,6 +46,59 @@ describe('setWeekly (D-080)', () => {
   ])('words a refusal %#', async (error, message) => {
     const { deps } = db(error);
     expect(await setWeekly({ userId: UID, on: true, note: 'n' }, deps)).toEqual({ ok: false, message });
+  });
+});
+
+describe('setReportSettings (S20b, D-083)', () => {
+  const input = {
+    clientId: UID,
+    delivery: 'auto' as const,
+    language: 'th' as const,
+    emails: ['ops@acme.test'],
+    note: ' Signed ',
+  };
+
+  it('sends the delivery, language, contacts and note', async () => {
+    const { deps, rpc } = db();
+    expect(await setReportSettings(input, deps)).toEqual({ ok: true });
+    expect(rpc).toHaveBeenCalledWith('set_client_report_settings', {
+      p_client_id: UID,
+      p_delivery: 'auto',
+      p_language: 'th',
+      p_emails: ['ops@acme.test'],
+      p_note: 'Signed',
+    });
+  });
+
+  it.each([
+    [{ ...input, emails: [] }, 'Add a report contact before sending automatically.'],
+    [{ ...input, emails: ['nope'] }, 'That isn’t an email address: nope'],
+    [
+      { ...input, emails: ['a@x.test', 'b@x.test', 'c@x.test', 'd@x.test', 'e@x.test', 'f@x.test'] },
+      'A client can have up to 5 report contacts.',
+    ],
+    [{ ...input, note: ' ' }, 'Add a short note — it goes in the audit log with the change.'],
+  ])('refuses before the database %#', async (bad, message) => {
+    const { deps, rpc } = db();
+    expect(await setReportSettings(bad, deps)).toEqual({ ok: false, message });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ code: '42501', message: 'x' }, 'Only an Admin can change who gets client reports.'],
+    [{ code: 'P0002', message: 'x' }, 'That client no longer exists — reload the page.'],
+    [
+      { code: '22023', hint: 'internal_client', message: 'Internal clients get no report' },
+      'Internal clients get no report.',
+    ],
+    [
+      { code: 'PGRST202', message: 'x' },
+      'Report settings can’t be changed for a minute — try again shortly.',
+    ],
+    [{ code: '08006', message: 'x' }, 'Couldn’t save. Check your connection and try again.'],
+  ])('words a refusal %#', async (error, message) => {
+    const { deps } = db(error);
+    expect(await setReportSettings(input, deps)).toEqual({ ok: false, message });
   });
 });
 

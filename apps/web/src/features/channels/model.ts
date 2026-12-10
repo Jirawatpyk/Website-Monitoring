@@ -166,6 +166,8 @@ export interface LogNotification {
   sentAt: string | null;
   incidentNumber: number | null;
   reportKind: 'daily' | 'weekly' | null;
+  /** A client's monthly report email (S20b); its addresses are the client's and never shown here. */
+  clientReport?: boolean;
   oncallKind: string | null;
   /** The email's recipient. */
   to: string | null;
@@ -253,6 +255,7 @@ function toWords(n: LogNotification): string {
     return n.channel === 'email'
       ? `${n.to ?? '—'} · “TEST — no action”`
       : `@${n.chatTo ?? 'them'} · “TEST — no action” thread`;
+  if (n.clientReport) return 'Report contacts · monthly report';
   if (n.reportKind)
     return n.channel === 'email'
       ? `${n.to ?? '—'}${n.alsoTo ? ` + ${n.alsoTo}` : ''} · ${n.reportKind === 'daily' ? 'daily digest' : 'weekly summary'}`
@@ -275,6 +278,7 @@ export function logRows(rows: readonly LogNotification[], now: Date, limit = 50)
         (n) =>
           (n.incidentNumber !== null ||
             n.reportKind !== null ||
+            n.clientReport === true ||
             n.oncallKind === 'channel_test' ||
             n.attempts > 1) &&
           (n.status !== 'cancelled' || n.attempts > 1),
@@ -296,9 +300,11 @@ export function logRows(rows: readonly LogNotification[], now: Date, limit = 50)
                 ? 'Digest'
                 : n.reportKind === 'weekly'
                   ? 'Weekly'
-                  : n.oncallKind === 'channel_test'
-                    ? 'Test'
-                    : 'On-call',
+                  : n.clientReport
+                    ? 'Client report'
+                    : n.oncallKind === 'channel_test'
+                      ? 'Test'
+                      : 'On-call',
           ch: n.channel === 'google_chat' ? 'Google Chat' : n.channel === 'email' ? 'Email' : 'Voice',
           to: toWords(n),
           tries: String(Math.max(n.attempts, n.status === 'sent' ? 1 : 0)),

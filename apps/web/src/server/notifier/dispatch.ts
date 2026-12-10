@@ -1,3 +1,4 @@
+import { deliverClientReport } from './client-report';
 import 'server-only';
 import type { DbClient } from '@dxt/db';
 import { buildAccountEmail, incidentThreadId, postChatMessage, sendEmail } from '@dxt/notifier';
@@ -34,6 +35,8 @@ export interface DispatchDeps {
    * report's post fails for good — a missing digest means the monitor needs checking.
    */
   reportsPingUrl?: string;
+  /** The client reports' sender (S20b, D-083): "DxT Solutions <reports@…>". */
+  reportEmailFrom?: string;
   now?: () => Date;
   post?: typeof postChatMessage;
   send?: typeof sendEmail;
@@ -130,7 +133,16 @@ export async function dispatchNotifications(
     };
     // And account emails (S16 PR 4). A deploy can go live before `migrate-production` adds the
     // parameter (PGRST202): claim without it then, so an outage alert never waits for the migration.
-    let claimed = await deps.db.rpc('claim_notifications', { ...args, p_account: true });
+    // And client report sends (S20b), with the same fallback while the database is a step behind.
+    let claimed = await deps.db.rpc('claim_notifications', {
+      ...args,
+      p_account: true,
+      p_client_reports: true,
+    });
+    if (claimed.error?.code === 'PGRST202') {
+      console.error(JSON.stringify({ event: 'claim_without_client_reports', error: claimed.error.message }));
+      claimed = await deps.db.rpc('claim_notifications', { ...args, p_account: true });
+    }
     if (claimed.error?.code === 'PGRST202') {
       console.error(JSON.stringify({ event: 'claim_without_account', error: claimed.error.message }));
       claimed = await deps.db.rpc('claim_notifications', args);
@@ -351,6 +363,11 @@ async function release(db: DbClient, rows: readonly Notification[]): Promise<num
 
 async function deliver(deps: DispatchDeps, n: Notification, facts: Facts, now: Date): Promise<Outcome> {
   if (n.account_event_id) return deliverAccount(deps, n, facts, now);
+  if (n.client_report_send_id)
+    return deliverClientReport(
+      { db: deps.db, apiKey: deps.email!.apiKey, from: deps.reportEmailFrom, send: deps.send },
+      n,
+    );
   if (n.system_alert_id) return deliverSystemAlert(deps, n, facts);
   if (n.maintenance_window_id) return deliverWindow(deps, n, facts, now);
   if (n.oncall_event_id) return deliverOncall(deps, n, facts);

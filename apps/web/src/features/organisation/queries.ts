@@ -9,7 +9,14 @@ import {
 } from '@dxt/shared';
 import type { ServerClient } from '@/lib/supabase/server';
 import { bangkokToday, type Holiday, type Hours as HolidayHours } from './holidays';
-import { daySetOf, TIME_OPTIONS, type Hours, type OrgClient, type OrgSite } from './model';
+import {
+  daySetOf,
+  TIME_OPTIONS,
+  type Hours,
+  type OrgClient,
+  type OrgSite,
+  type ReportDelivery,
+} from './model';
 import type { Phrase } from './phrases';
 import { weeklyRecipientsOf, type WeeklyRecipients } from './weekly';
 
@@ -96,11 +103,47 @@ export async function loadWeeklyRecipients(db: Pick<ServerClient, 'from'>): Prom
   return null;
 }
 
+export interface ReportSettings {
+  delivery: ReportDelivery;
+  contacts: string[];
+}
+
+/**
+ * Each client's report delivery and contacts (D-083; Admins read the contacts). Until `migrate-production`
+ * adds them (the deploy runs first) null, so the column stays empty and Edit waits.
+ */
+export async function loadReportSettings(
+  db: Pick<ServerClient, 'from'>,
+): Promise<Map<string, ReportSettings> | null> {
+  const [clients, contacts] = await Promise.all([
+    db.from('clients').select('id, report_delivery'),
+    db.from('client_report_contacts').select('client_id, email').order('email'),
+  ]);
+  if (clients.error || contacts.error) {
+    console.error(
+      JSON.stringify({
+        event: 'report_settings_unreadable',
+        code: clients.error?.code ?? contacts.error?.code ?? null,
+      }),
+    );
+    return null;
+  }
+  return new Map(
+    clients.data.map((c) => [
+      c.id,
+      {
+        delivery: c.report_delivery === 'auto' ? 'auto' : 'am',
+        contacts: contacts.data.filter((r) => r.client_id === c.id).map((r) => r.email),
+      },
+    ]),
+  );
+}
+
 const hhmm = (t: string) => minutesToClock(timeToMinutes(t));
 
 /** The Organisation page for an Admin (RLS as the user: staff read; the storage RPC is Admin-only). */
 export async function loadOrganisation(db: ServerClient, now = new Date()): Promise<OrganisationData> {
-  const [settings, sites, clients, storage, holidays, phrases, weekly] = await Promise.all([
+  const [settings, sites, clients, storage, holidays, phrases, weekly, reports] = await Promise.all([
     db.from('organisation_settings').select('response_start, response_end, response_days').single(),
     db.from('sites').select('name, tier, client_id').eq('is_active', true).order('name'),
     db
@@ -111,6 +154,7 @@ export async function loadOrganisation(db: ServerClient, now = new Date()): Prom
     loadHolidays(db, now),
     loadPhrases(db),
     loadWeeklyRecipients(db),
+    loadReportSettings(db),
   ]);
   if (settings.error) throw new Error(`organisation_settings: ${settings.error.message}`);
   if (sites.error) throw new Error(`sites: ${sites.error.message}`);
@@ -140,6 +184,9 @@ export async function loadOrganisation(db: ServerClient, now = new Date()): Prom
     },
     sites: live.map((s) => ({ name: s.name, tier: s.tier as Tier })),
     clients: clients.data.map((c) => ({
+      id: c.id,
+      delivery: reports?.get(c.id)?.delivery ?? null,
+      contacts: reports?.get(c.id)?.contacts ?? [],
       name: c.name,
       internal: c.is_internal,
       amName: c.am?.display_name ?? null,

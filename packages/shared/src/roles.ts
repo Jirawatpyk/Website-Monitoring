@@ -120,7 +120,8 @@ export const ROLE_MATRIX: readonly MatrixRow[] = [
   },
   {
     label: 'Send client reports / edit AM note',
-    cells: ['Y', 'N', OWN_CLIENTS, 'N', 'N'],
+    // D-083 item 3: the client's AM in any role, as S11's client update.
+    cells: ['Y', OWN_CLIENTS, OWN_CLIENTS, 'N', 'N'],
     email: {
       keep: 'client reports',
       can: {
@@ -253,7 +254,7 @@ export function roleDiff(from: Role, to: Role, opts: { managesClients: boolean }
 }
 
 /**
- * One role's rows (MUsers' Role select, the User guide's phone matrix) and its foot: "Responder: 6 of
+ * One role's rows (MUsers' Role select, the User guide's phone matrix) and its foot: "Responder: 7 of
  * 10 allowed." `rows` narrows the matrix (the guide leaves out rows for features not built, D-070).
  */
 export function roleRows(role: Role, rows: readonly MatrixRow[] = ROLE_MATRIX) {

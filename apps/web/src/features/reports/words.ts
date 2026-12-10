@@ -127,9 +127,14 @@ export interface PdfModel {
   measure: string;
   footer: string;
   header: string;
+  /** "Note from your account manager" (spec §16.12, D-083 item 5): a manual send's note, as written. */
+  amNote?: { text: string; by: string | null };
 }
 
-export function pdfModel(f: ReportFigures): PdfModel {
+export function pdfModel(
+  f: ReportFigures,
+  options: { amNote?: string | null; by?: string | null } = {},
+): PdfModel {
   const from = new Date(f.from);
   const label = monthLabel(f.month);
   const draft = f.running ? 'PREVIEW · ' : '';
@@ -227,6 +232,7 @@ export function pdfModel(f: ReportFigures): PdfModel {
       .join(' '),
     footer: `DxT SOLUTIONS · REPORT ${reportId(f)} · ${draft}GENERATED ${formatDay(new Date(f.generatedAt), { year: true }).toUpperCase()} ${formatTime(new Date(f.generatedAt))}`,
     header: `${f.client.name} · ${label}`,
+    ...(options.amNote ? { amNote: { text: options.amNote, by: options.by ?? f.client.am } } : {}),
   };
 }
 
@@ -244,7 +250,11 @@ export const REPORT_STATUS: Record<ReportStatus, { words: string; tone: 'ready' 
 };
 
 /** The sheet's line under the status, where it helps (MReports). */
-export function statusNote(status: ReportStatus, month: string): string | null {
+export function statusNote(status: ReportStatus, month: string, monthlyOn = true): string | null {
+  // the Monthly switch off (D-083 item 8): no draft is promised
+  if (!monthlyOn && status === 'running')
+    return 'Generated on demand from live figures — nothing is stored or sent; monthly reports are switched off.';
+  if (!monthlyOn && status === 'not_drafted') return null;
   if (status === 'running')
     return `Generated on demand from live figures — nothing is stored or sent until the 1 ${monthLabel(nextMonth(month), { short: true }).split(' ')[0]} draft.`;
   if (status === 'unreadable')

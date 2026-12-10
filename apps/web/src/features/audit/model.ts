@@ -177,6 +177,11 @@ export const ACTION_WORDS: Record<string, string> = {
   'forbidden_phrase.delete': 'Removed forbidden phrase',
   'escalation.update': 'Changed escalation',
   'organisation.response_hours': 'Changed response hours',
+  'organisation.scheduled_report': 'Switched a scheduled report', // S20b, D-083
+  'client.report_settings': 'Changed client report settings', // S20b, D-083
+  'client_report.send': 'Sent a client report', // S20b, D-083
+  'client_report.resend': 'Resent a client report',
+  'client_report.auto_send': 'Sent a client report automatically',
   'page_baseline.accept': 'Accepted page change',
   'page_baseline.undo': 'Undid page baseline',
   'page_baseline.auto': 'Page baseline set',
@@ -235,6 +240,7 @@ export function wordsOf(action: string): string {
 const MONITOR_ACTIONS = new Set(['site.hand_check']);
 const MUTE_ACTIONS = new Set(['site.mute', 'site.mute_end']);
 const CONFIG_PREFIXES = [
+  'client_report.',
   'site.',
   'monitor.',
   'client.',
@@ -654,6 +660,36 @@ function hoursSides(b: Record<string, Json>, a: Record<string, Json>): AuditSide
   return { before: words(b), after: `${words(a)}${note}`, struck: true };
 }
 
+/** `client.report_settings` (S20b, D-083): "Draft, AM sends · EN · no contacts" → "Sent monthly · TH · a@x · “note”". */
+function reportSettingsSides(b: Record<string, Json>, a: Record<string, Json>): AuditSides {
+  const words = (s: Record<string, Json>) => {
+    const delivery = s.delivery === 'auto' ? 'Sent monthly' : 'Draft, AM sends';
+    const language = typeof s.language === 'string' ? s.language.toUpperCase() : '—';
+    const contacts = Array.isArray(s.contacts)
+      ? s.contacts.filter((c): c is string => typeof c === 'string')
+      : [];
+    return `${delivery} · ${language} · ${contacts.length ? contacts.join(', ') : 'no contacts'}`;
+  };
+  const note = typeof a.note === 'string' && a.note.trim() ? ` · “${a.note.trim()}”` : '';
+  return { before: words(b), after: `${words(a)}${note}`, struck: true };
+}
+
+const SCHEDULED_REPORT: Record<string, string> = {
+  daily: 'Daily digest',
+  weekly: 'Weekly summary',
+  monthly: 'Monthly client report',
+};
+
+/** `organisation.scheduled_report` (S20b, D-083): "Monthly client report on" → "off". */
+function scheduledReportSides(b: Record<string, Json>, a: Record<string, Json>): AuditSides {
+  const name = SCHEDULED_REPORT[typeof a.report === 'string' ? a.report : ''] ?? 'Scheduled report';
+  return {
+    before: `${name} ${b.on === true ? 'on' : 'off'}`,
+    after: a.on === true ? 'on' : 'off',
+    struck: true,
+  };
+}
+
 export interface AuditSides {
   before: string;
   after: string;
@@ -680,6 +716,15 @@ export function sidesOf(action: string, before: Json | null, after: Json | null,
   }
   if (action === 'escalation.update' && b && a) return escalationSides(b, a);
   if (action === 'organisation.response_hours' && b && a) return hoursSides(b, a);
+  if (action === 'client.report_settings' && b && a) return reportSettingsSides(b, a);
+  if (action === 'organisation.scheduled_report' && b && a) return scheduledReportSides(b, a);
+  // A client report send (S20b): the month, who it went to, the AM note.
+  if (action.startsWith('client_report.') && a) {
+    const to = Array.isArray(a.to) ? a.to.filter((x): x is string => typeof x === 'string') : [];
+    const note = typeof a.note === 'string' && a.note.trim() ? ` · note “${a.note.trim()}”` : '';
+    const month = typeof a.month === 'string' ? a.month : '';
+    return { before: '—', after: `${month} report · to ${to.join(', ') || '—'}${note}`, struck: false };
+  }
   // A monitor fault: the Entity names it already ("Probe location missing · TYO"), so the change is
   // its state — open, then cleared — with the last beat when known (/verify, 13 Nov).
   if (action === 'system_alert.opened' || action === 'system_alert.cleared') {

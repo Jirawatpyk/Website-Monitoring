@@ -5,17 +5,15 @@
 -- start monitoring until its client has an AM. Until the clients screen (S17) an Admin keeps the list here,
 -- per environment, in that Supabase project's SQL editor. Every insert / update is audited (actor empty,
 -- because it runs as a script). The AM must have signed in once. `is_internal` = a DxT group site: no AM,
--- no client updates.
+-- no client updates. Report contacts and delivery (S20b, D-083) are set on Settings › Organisation, not here.
 
-insert into public.clients (name, is_internal, am_user_id, contact_email, language)
+insert into public.clients (name, is_internal, am_user_id, language)
 values
-  ('<Internal (DxT group)>', true, null, null, 'en'),
-  ('<Client name>', false, (select id from public.profiles where email = lower('<am.first.last>@<company-domain>')),
-   lower('<contact@client-domain>'), 'en')
+  ('<Internal (DxT group)>', true, null, 'en'),
+  ('<Client name>', false, (select id from public.profiles where email = lower('<am.first.last>@<company-domain>')), 'en')
 on conflict (name) do update
   set is_internal = excluded.is_internal,
       am_user_id = excluded.am_user_id,
-      contact_email = excluded.contact_email,
       language = excluded.language;
 
 -- Check

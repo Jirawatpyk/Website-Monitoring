@@ -43,8 +43,8 @@
 | S19 | Go-live readiness: UAT, game day, parallel run | 2 | M | — | S10–S18 | buffer + 2-week run | In progress |
 | G2 | **Team go-live gate** | 2 | — | — | S19 | end 5 + run (≈ 18–20 Nov; re-baselined 21 Nov: ≈ Fri 27 Nov, D-071) | Todo |
 | S20 | Uptime reports & monthly PDF | 3 · P2 | L | FR-15 | G2 (waived, D-072) | 6 | Done |
-| S20b | Client report sending | 3 · P2 | M | FR-15 | S20, G2 (waived, D-082) | 7 | Todo |
-| S20c | PROBLEM ladder restarts from L0 on a new cause | 3 · P1 | M | — | S13 | 7 | In review |
+| S20b | Client report sending | 3 · P2 | M | FR-15 | S20, G2 (waived, D-082) | 7 | In review |
+| S20c | PROBLEM ladder restarts from L0 on a new cause | 3 · P1 | M | — | S13 | 7 | Done |
 | S21 | Client status page | 3 · P2 | L | FR-16 | S20 | 7 | Todo |
 | S22 | Post-incident review | 3 · P2 | M | FR-18 | G2 | 8 | Todo |
 | S23 | Synthetic transactions | 3 · P2 | L | FR-17 | G2 | 8–9 | Todo |
@@ -828,6 +828,18 @@ Re-measure after S06 / S06b (the first slices heavy on screens) and adjust if sc
   3. spec-checker passes Reports and MReports in their S20b state.
 - **Guide (D-070):** the "Reports & client status page" topic and the role matrix's "Send client reports" row.
 - **Review:** security-reviewer (outbound email to clients, contacts), message-checker, spec-checker.
+- **Notes (evidence as it lands, 10 Dec 2026):** branch `slice/S20b-client-report-sending`, one PR (the planned split into settings and sending was dropped: settings alone would offer "Sent monthly" with nothing to send it). Decisions D-083 items 1–10.
+  - Line 2: pgTAP `client_report_sending.test.sql` (`needs_root_cause` by hand and in `engine_auto_send_client_report` → `held`), the drafts cron unit test (`reports/server.test.ts`, `held: 1`); `client-report-send.int.test.ts` covers the send end to end and leaves the hold to pgTAP and the cron test. Staging, 10 Dec (Bangkok): with INC-0077's root cause blanked, Send disabled with "Can't send: an incident still needs a root cause." and a forced POST → 409, nothing written; the 10:10 drafts run logged `held: 1` and the row read "Held — sends once root causes are in"; with the root cause back, the 10:20 run refreshed the draft and sent it by itself.
+  - Line 1: local Send with a Thai note (frozen row, `sent-<epoch>.pdf`, audit `client_report.send`, `docs/evidence/S20b/report-with-note.pdf`), the int test's automatic send end to end. Staging, 10 Dec (Bangkok), to Tao's test mailbox, Cc the staging AM (a Resend test sink): 09:47 manual Send with a Thai note (PDF attached `DxT test uptime report 2026-11.pdf`, the note block printed on Vercel, audit `client_report.send`, `delivered_at` from the trigger); a Resend at 09:49 refused "It was sent a few minutes ago" (409, nothing queued); 09:58 Resend, "The client gets a second copy.", the same file, audit `client_report.resend`; 10:20 automatic send (kind `auto`, audit `client_report.auto_send`, null actor) after a reset (`supabase/staging/reset-client-report.sql`) and a backdated `report_auto_since`; the 10:30 run only compared the frozen report (`frozen: 1`). The mailbox, read through the Gmail connector: one thread, three messages at 09:47:48, 09:58:21 and 10:20:22, From "DxT Solutions" on `notify.dxtspace.com`, Cc the AM sink, subject "Website uptime report · November 2026 · DxT test". The first Send (09:30) was refused by Resend (HTTP 403: `reports@dxtspace.com` isn't on the monitor's Resend domain): the row read "Send failed — try again", nothing went out; the sender is now `reports@notify.dxtspace.com` and the toast says when the provider refuses.
+  - Line 3: spec-checker re-runs on Reports / MReports; message-checker on the email; security-reviewer and db-reviewer re-reviews: no High or Medium left. Final spec-checker re-check at `364d1b6` (after the `/verify` fixes): Reports PASS, MReports / MReportsDark PASS; its Lows fixed in `e86fdc7` (a failed Resend's words, the Monthly card while off, two route answers).
+  - `/verify` (Tao, 10 Dec 15:30–16:48 Bangkok, staging): all five cases pass.
+    - A sent report whose figures moved: the 15:40 run set `figures_changed_at`; the row read "Figures changed after it was sent on 10 Dec — the client has the copy sent then."; the served PDF was the sent file (240,429 bytes).
+    - Monthly off: an `organisation.scheduled_report` audit row each way; the page words followed the switch; the 15:50 run logged `off: true, refreshed: 1` and the 16:00 run, with no draft stored, `off: true, made: 0`; back on, the 16:10 run made it.
+    - Held at 1280: "Held — sends once root causes are in", Send disabled with the reason as text, no sideways scroll; the 16:20 run logged `held: 1`; a forced POST → 409.
+    - The Send dialog from the table (a Resend test-sink contact, never confirmed, removed after): Cancel and Escape return focus to the row's Send.
+    - 390 / 820 / 1440, light and dark: no sideways scroll; the phone sheet returns focus to its card.
+    - Fixed on the way (`01fbf94`, `ed12621`): Organisation's "Actions" header clipped at 1440; a malformed request body now answers one plain sentence; "Reports sent" counted a month with no draft as "1 draft waiting for the AM".
+  - **After the merge (Tao):** production contacts start from the old `clients.contact_email` values (copied, then the column dropped) — check each client on Settings › Organisation before anyone sends. Nothing goes out automatically until a client is set to "Sent monthly", and then only for months that close after that.
 
 ### S20c · PROBLEM ladder restarts from L0 on a new cause
 
@@ -846,7 +858,7 @@ Re-measure after S06 / S06b (the first slices heavy on screens) and adjust if sc
   3. The Escalation card shows the restarted ladder (the earlier L1 kept in the history), and the Chat / email wording passes message-checker.
   4. D-067 records the restart (amended), with the 18 Nov date.
 - **Review:** engine-reviewer, message-checker, db-reviewer (the migration).
-- **Notes (evidence, 9 Dec 2026):** branch `slice/S20c-ladder-restart`.
+- **Notes (evidence, 9 Dec 2026):** Done 9 Dec 2026 — #255 merged, `migrate-production` applied the migration and production is live; its error log was empty after the deploy. No line needed a production check. Branch `slice/S20c-ladder-restart`.
   - **Done-when 1:** `supabase/tests/ladder_restart.test.sql` (67 asserts). An SSL incident whose L1 paged the backup, acked, then a new cause → Unacked, L0, `ladder_restarted_at`. `engine_fire_step(L1, ladder_restarted_at + 60 min)` pages the backup again under `problem:L1:r<restart>`, and the first L1's rows are kept. Also covered:
     - no restart for the same cause inside 30 min, during a mute (`p_notify` false) or on a DOWN incident;
     - one restart per L1 delay, and only after the restarted L1 went;

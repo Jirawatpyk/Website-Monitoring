@@ -48,62 +48,85 @@ export async function loadChannels(
   const dayStart = bangkokDayStart(now).toISOString();
   const dayAgo = new Date(now.getTime() - 86_400_000).toISOString();
   const minuteAgo = new Date(now.getTime() - 60_000).toISOString();
-  const [policies, steps, settings, admins, me, lastChat, sent, failed, log, myTests] = await Promise.all([
-    db.from('escalation_policies').select('id, severity, tier'),
-    db.from('escalation_steps').select('policy_id, level, delay_min, targets, channels, fyi').order('level'),
-    db
-      .from('organisation_settings')
-      .select('response_start, response_end, response_days, down_reminder_min, problem_reminder_min')
-      .single(),
-    db
-      .from('profiles')
-      .select('display_name')
-      .eq('role', 'admin')
-      .eq('is_active', true)
-      .order('display_name'),
-    db.from('profiles').select('google_chat_user_id').eq('id', viewerId).single(),
-    db
-      .from('notifications')
-      .select('sent_at, created_at, hold_until')
-      .eq('channel', 'google_chat')
-      .eq('status', 'sent')
-      .order('sent_at', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    db
-      .from('notifications')
-      .select('id', { count: 'exact', head: true })
-      .eq('channel', 'email')
-      .eq('status', 'sent')
-      .gte('sent_at', dayAgo),
-    db
-      .from('notifications')
-      .select('id', { count: 'exact', head: true })
-      .eq('channel', 'email')
-      .eq('status', 'failed')
-      .gte('updated_at', dayAgo),
-    db
-      .from('notifications')
-      .select(
-        `id, channel, template, status, attempts, created_at, hold_until, sent_at,
+  const [policies, steps, settings, admins, me, lastChat, sent, failed, logFull, myTests] = await Promise.all(
+    [
+      db.from('escalation_policies').select('id, severity, tier'),
+      db
+        .from('escalation_steps')
+        .select('policy_id, level, delay_min, targets, channels, fyi')
+        .order('level'),
+      db
+        .from('organisation_settings')
+        .select('response_start, response_end, response_days, down_reminder_min, problem_reminder_min')
+        .single(),
+      db
+        .from('profiles')
+        .select('display_name')
+        .eq('role', 'admin')
+        .eq('is_active', true)
+        .order('display_name'),
+      db.from('profiles').select('google_chat_user_id').eq('id', viewerId).single(),
+      db
+        .from('notifications')
+        .select('sent_at, created_at, hold_until')
+        .eq('channel', 'google_chat')
+        .eq('status', 'sent')
+        .order('sent_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      db
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('channel', 'email')
+        .eq('status', 'sent')
+        .gte('sent_at', dayAgo),
+      db
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('channel', 'email')
+        .eq('status', 'failed')
+        .gte('updated_at', dayAgo),
+      db
+        .from('notifications')
+        .select(
+          `id, channel, template, status, attempts, created_at, hold_until, sent_at, client_report_send_id,
          incident:incidents(number), report:reports(kind, addressing:email->addressing), event:oncall_events(kind, tester:profiles!oncall_events_user_id_fkey(display_name)),
          person:profiles(display_name)`,
-      )
-      .gte('created_at', dayStart)
-      // The log's own rows, filtered in SQL so a busy day's other messages can't crowd them out.
-      .or('incident_id.not.is.null,report_id.not.is.null,oncall_event_id.not.is.null,attempts.gt.1')
-      .order('created_at', { ascending: false })
-      .limit(200),
-    // The SQL cooldown reads the event's time; its message is queued in the same transaction.
-    db
-      .from('notifications')
-      .select('channel, created_at, event:oncall_events!inner(kind, user_id)')
-      .eq('event.kind', 'channel_test')
-      .eq('event.user_id', viewerId)
-      .gte('created_at', minuteAgo)
-      .order('created_at', { ascending: false })
-      .limit(4),
-  ]);
+        )
+        .gte('created_at', dayStart)
+        // The log's own rows, filtered in SQL so a busy day's other messages can't crowd them out.
+        .or(
+          'incident_id.not.is.null,report_id.not.is.null,oncall_event_id.not.is.null,client_report_send_id.not.is.null,attempts.gt.1',
+        )
+        .order('created_at', { ascending: false })
+        .limit(200),
+      // The SQL cooldown reads the event's time; its message is queued in the same transaction.
+      db
+        .from('notifications')
+        .select('channel, created_at, event:oncall_events!inner(kind, user_id)')
+        .eq('event.kind', 'channel_test')
+        .eq('event.user_id', viewerId)
+        .gte('created_at', minuteAgo)
+        .order('created_at', { ascending: false })
+        .limit(4),
+    ],
+  );
+  // The deploy runs before `migrate-production` (S20b): without the client report column, the log
+  // reads as before (no client report rows exist yet then).
+  const log =
+    logFull.error?.code === '42703'
+      ? ((await db
+          .from('notifications')
+          .select(
+            `id, channel, template, status, attempts, created_at, hold_until, sent_at,
+         incident:incidents(number), report:reports(kind, addressing:email->addressing), event:oncall_events(kind, tester:profiles!oncall_events_user_id_fkey(display_name)),
+         person:profiles(display_name)`,
+          )
+          .gte('created_at', dayStart)
+          .or('incident_id.not.is.null,report_id.not.is.null,oncall_event_id.not.is.null,attempts.gt.1')
+          .order('created_at', { ascending: false })
+          .limit(200)) as unknown as typeof logFull)
+      : logFull;
   for (const [name, r] of [
     ['escalation_policies', policies],
     ['escalation_steps', steps],
@@ -165,6 +188,7 @@ export async function loadChannels(
       sentAt: n.sent_at,
       incidentNumber: n.incident?.number ?? null,
       reportKind: (n.report?.kind as 'daily' | 'weekly' | undefined) ?? null,
+      clientReport: (n.client_report_send_id ?? null) !== null,
       oncallKind: n.event?.kind ?? null,
       chatTo: n.event?.tester?.display_name ?? null,
       to: n.person?.display_name ?? null,

@@ -3,6 +3,8 @@ import { digestModel, reportChat, weeklyEmail, weeklyModel } from '@dxt/notifier
 import { BANGKOK_OFFSET_MS, bangkokDayStart } from '@dxt/shared';
 import type { Json } from '@dxt/db';
 import type { CronJobResult } from '../cron-job';
+import { loadScheduledReports } from '@/features/reports/server';
+import { pingHealthcheck } from '../healthchecks';
 import { dispatchNotifications, type DispatchDeps } from '../notifier/dispatch';
 import { loadDigestFacts, loadWeeklyAddressing, loadWeeklyFacts } from './facts';
 
@@ -25,19 +27,29 @@ export const isBangkokMonday = (at: Date) => new Date(at.getTime() + BANGKOK_OFF
 export async function runReports(deps: DispatchDeps, now: Date = new Date()): Promise<CronJobResult> {
   if (!deps.reportsWebhookUrl) return { ok: false, reason: 'no_reports_webhook' };
   const { db } = deps;
+  // The Reports page switches (S20b, D-083 item 8), read each run so a change takes effect at once.
+  const on = await loadScheduledReports(db);
 
-  const digest = digestModel(await loadDigestFacts(db, now, deps.appUrl));
-  const daily = await db.rpc('queue_report', {
-    p_kind: 'daily',
-    p_period_start: bangkokDate(now),
-    p_chat: reportChat(digest, 'daily-digest') as unknown as Json,
-    p_email: null as unknown as Json,
-    p_recipients: null as unknown as string[],
-  });
-  if (daily.error) throw new Error(`queue_report daily: ${daily.error.message}`);
+  let daily: 'queued' | 'already_queued' | 'off' = 'off';
+  if (on.daily) {
+    const digest = digestModel(await loadDigestFacts(db, now, deps.appUrl));
+    const queued = await db.rpc('queue_report', {
+      p_kind: 'daily',
+      p_period_start: bangkokDate(now),
+      p_chat: reportChat(digest, 'daily-digest') as unknown as Json,
+      p_email: null as unknown as Json,
+      p_recipients: null as unknown as string[],
+    });
+    if (queued.error) throw new Error(`queue_report daily: ${queued.error.message}`);
+    daily = queued.data ? 'queued' : 'already_queued';
+  } else if (deps.reportsPingUrl) {
+    // The digest was switched off on purpose: the run is healthy, so its check stays quiet.
+    await (deps.ping ?? pingHealthcheck)(deps.reportsPingUrl, 'ok');
+  }
 
-  let weekly: string | null | 'not_monday' = 'not_monday';
-  if (isBangkokMonday(now)) {
+  let weekly: string | null | 'not_monday' | 'off' = 'not_monday';
+  if (isBangkokMonday(now) && !on.weekly) weekly = 'off';
+  else if (isBangkokMonday(now)) {
     const facts = await loadWeeklyFacts(db, now, deps.appUrl);
     const model = weeklyModel(facts);
     const addressing = deps.email ? await loadWeeklyAddressing(db) : { to: [], cc: [] };
@@ -58,8 +70,8 @@ export async function runReports(deps: DispatchDeps, now: Date = new Date()): Pr
   const sent = await dispatchNotifications(deps, { deadline: Date.now() + 40_000 });
   return {
     ok: true,
-    daily: daily.data ? 'queued' : 'already_queued',
-    weekly: weekly === 'not_monday' ? weekly : weekly ? 'queued' : 'already_queued',
+    daily,
+    weekly: weekly === 'not_monday' || weekly === 'off' ? weekly : weekly ? 'queued' : 'already_queued',
     sent,
   };
 }

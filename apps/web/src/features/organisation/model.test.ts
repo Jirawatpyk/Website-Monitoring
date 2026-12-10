@@ -3,7 +3,9 @@ import {
   changedFields,
   clientRows,
   daySetOf,
+  deliveryEffect,
   gigabytes,
+  parseContacts,
   hoursDiff,
   hoursError,
   hoursText,
@@ -128,22 +130,94 @@ describe('the save dialog (Change response hours?)', () => {
 describe('clients', () => {
   it('client sites first by name, internal last, with AM and language', () => {
     const rows = clientRows([
-      { name: 'Internal', internal: true, amName: null, language: 'en', sites: ['DxT', 'DxT AI'] },
-      { name: 'MuvMi', internal: false, amName: 'Bua', language: 'th', sites: ['MuvMi'] },
-      { name: 'Bangkok Airways', internal: false, amName: 'Bua', language: 'en', sites: ['Taiwan', 'China'] },
-      { name: 'New client', internal: false, amName: null, language: 'en', sites: [] },
+      {
+        id: 'c0',
+        name: 'Internal',
+        internal: true,
+        amName: null,
+        language: 'en',
+        sites: ['DxT', 'DxT AI'],
+        delivery: 'am',
+        contacts: [],
+      },
+      {
+        id: 'c1',
+        name: 'MuvMi',
+        internal: false,
+        amName: 'Bua',
+        language: 'th',
+        sites: ['MuvMi'],
+        delivery: 'auto',
+        contacts: ['ops@muvmi.test'],
+      },
+      {
+        id: 'c2',
+        name: 'Bangkok Airways',
+        internal: false,
+        amName: 'Bua',
+        language: 'en',
+        sites: ['Taiwan', 'China'],
+        delivery: 'am',
+        contacts: [],
+      },
+      {
+        id: 'c3',
+        name: 'New client',
+        internal: false,
+        amName: null,
+        language: 'en',
+        sites: [],
+        delivery: null,
+        contacts: [],
+      },
     ]);
     expect(rows.map((r) => r.name)).toEqual(['Bangkok Airways', 'MuvMi', 'New client', 'Internal']);
     expect(rows[0]).toEqual({
+      id: 'c2',
       name: 'Bangkok Airways',
       sitesLine: 'Taiwan, China',
       count: 2,
       am: 'Bua',
       language: 'EN',
+      report: 'am',
+      contactsLine: 'No report contacts',
+      edit: { delivery: 'am', language: 'en', contacts: [] },
     });
     expect(rows[1]!.sitesLine).toBe('1 site');
     expect(rows[2]).toMatchObject({ sitesLine: 'No sites yet', am: 'No AM' });
-    expect(rows[3]).toMatchObject({ am: '—', language: '—' });
+    expect(rows[3]).toMatchObject({
+      am: '—',
+      language: '—',
+      report: 'internal',
+      contactsLine: '',
+      edit: null,
+    });
+    expect(rows[1]).toMatchObject({ report: 'auto', contactsLine: '1 report contact' });
+    // Until migrate-production adds the setting: no badge and no Edit.
+    expect(rows[2]).toMatchObject({ report: null, contactsLine: '', edit: null });
+  });
+
+  it('reads the contacts box one address per line, trimmed, lower-cased, once each (D-083)', () => {
+    expect(parseContacts(' Ops@Acme.test \ncto@acme.test, ops@acme.test;\n\n')).toEqual([
+      'ops@acme.test',
+      'cto@acme.test',
+    ]);
+    expect(parseContacts('')).toEqual([]);
+  });
+
+  it('says what a delivery change does: automatic only from the running month (D-083 item 2)', () => {
+    expect(deliveryEffect('am', 'auto', 'December 2026', 'Fri 1 Jan')).toBe(
+      'From the December 2026 report, it goes out by itself at 09:00 on Fri 1 Jan. Earlier months are never sent automatically.',
+    );
+    expect(deliveryEffect('auto', 'auto', 'December 2026', 'Fri 1 Jan')).toBe(
+      'The report keeps going out by itself at 09:00 on the 1st.',
+    );
+    expect(deliveryEffect('auto', 'am', 'December 2026', 'Fri 1 Jan')).toBe(
+      'Nothing goes out by itself any more — the AM reviews each draft and sends it.',
+    );
+    expect(deliveryEffect('am', 'am', 'December 2026', 'Fri 1 Jan')).toBe(
+      'Each month’s draft waits for the AM to review and send it.',
+    );
   });
 });
 

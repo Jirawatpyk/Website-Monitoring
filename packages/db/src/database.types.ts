@@ -161,16 +161,68 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"client_reports": {
+                },"client_report_contacts": {
                   Row: {
-                    "client_id": string,"created_at": string,"figures": NonNullable<Json>,"generated_at": string,"id": string,"month": string,"storage_path": string,"updated_at": string
+                    "client_id": string,"created_at": string,"email": string,"id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "client_id": string,"created_at"?: string,"figures": NonNullable<Json>,"generated_at"?: string,"id"?: string,"month": string,"storage_path": string,"updated_at"?: string
+                    "client_id": string,"created_at"?: string,"email": string,"id"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "client_id"?: string,"created_at"?: string,"figures"?: NonNullable<Json>,"generated_at"?: string,"id"?: string,"month"?: string,"storage_path"?: string,"updated_at"?: string
+                    "client_id"?: string,"created_at"?: string,"email"?: string,"id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "client_report_contacts_client_id_fkey"
+      columns: ["client_id"]
+isOneToOne: false
+      referencedRelation: "clients"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"client_report_sends": {
+                  Row: {
+                    "cc_user_id": string | null,"created_at": string,"delivered_at": string | null,"failed_at": string | null,"id": string,"kind": string,"report_id": string,"sent_by": string | null,"storage_path": string,"to_emails": (string)[],"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cc_user_id"?: string | null,"created_at"?: string,"delivered_at"?: string | null,"failed_at"?: string | null,"id"?: string,"kind": string,"report_id": string,"sent_by"?: string | null,"storage_path": string,"to_emails": (string)[],"updated_at"?: string
+                  }
+                  Update: {
+                    "cc_user_id"?: string | null,"created_at"?: string,"delivered_at"?: string | null,"failed_at"?: string | null,"id"?: string,"kind"?: string,"report_id"?: string,"sent_by"?: string | null,"storage_path"?: string,"to_emails"?: (string)[],"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "client_report_sends_cc_user_id_fkey"
+      columns: ["cc_user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_report_sends_report_id_fkey"
+      columns: ["report_id"]
+isOneToOne: false
+      referencedRelation: "client_reports"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_report_sends_sent_by_fkey"
+      columns: ["sent_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"client_reports": {
+                  Row: {
+                    "am_note": string | null,"client_id": string,"created_at": string,"figures": NonNullable<Json>,"figures_changed_at": string | null,"frozen_at": string | null,"generated_at": string,"id": string,"month": string,"storage_path": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "am_note"?: string | null,"client_id": string,"created_at"?: string,"figures": NonNullable<Json>,"figures_changed_at"?: string | null,"frozen_at"?: string | null,"generated_at"?: string,"id"?: string,"month": string,"storage_path": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "am_note"?: string | null,"client_id"?: string,"created_at"?: string,"figures"?: NonNullable<Json>,"figures_changed_at"?: string | null,"frozen_at"?: string | null,"generated_at"?: string,"id"?: string,"month"?: string,"storage_path"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -183,14 +235,14 @@ isOneToOne: false
                   ]
                 },"clients": {
                   Row: {
-                    "am_user_id": string | null,"contact_email": string | null,"created_at": string,"id": string,"is_internal": boolean,"language": string,"name": string,"updated_at": string
+                    "am_user_id": string | null,"created_at": string,"id": string,"is_internal": boolean,"language": string,"name": string,"report_auto_since": string | null,"report_delivery": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "am_user_id"?: string | null,"contact_email"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name": string,"updated_at"?: string
+                    "am_user_id"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name": string,"report_auto_since"?: string | null,"report_delivery"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "am_user_id"?: string | null,"contact_email"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name"?: string,"updated_at"?: string
+                    "am_user_id"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name"?: string,"report_auto_since"?: string | null,"report_delivery"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -599,14 +651,14 @@ isOneToOne: false
                   ]
                 },"notifications": {
                   Row: {
-                    "account_event_id": string | null,"attempts": number,"channel": Database["public"]['Enums']["notification_channel"],"context": NonNullable<Json>,"created_at": string,"dedupe_key": string,"error": string | null,"hold_until": string | null,"id": string,"incident_id": string | null,"maintenance_series_id": string | null,"maintenance_window_id": string | null,"next_retry_at": string | null,"oncall_event_id": string | null,"provider_message_id": string | null,"report_id": string | null,"sent_at": string | null,"status": Database["public"]['Enums']["notification_status"],"system_alert_id": string | null,"template": string,"thread_key": string | null,"updated_at": string,"user_id": string | null
+                    "account_event_id": string | null,"attempts": number,"channel": Database["public"]['Enums']["notification_channel"],"client_report_send_id": string | null,"context": NonNullable<Json>,"created_at": string,"dedupe_key": string,"error": string | null,"hold_until": string | null,"id": string,"incident_id": string | null,"maintenance_series_id": string | null,"maintenance_window_id": string | null,"next_retry_at": string | null,"oncall_event_id": string | null,"provider_message_id": string | null,"report_id": string | null,"sent_at": string | null,"status": Database["public"]['Enums']["notification_status"],"system_alert_id": string | null,"template": string,"thread_key": string | null,"updated_at": string,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_event_id"?: string | null,"attempts"?: number,"channel": Database["public"]['Enums']["notification_channel"],"context"?: NonNullable<Json>,"created_at"?: string,"dedupe_key"?: string,"error"?: string | null,"hold_until"?: string | null,"id"?: string,"incident_id"?: string | null,"maintenance_series_id"?: string | null,"maintenance_window_id"?: string | null,"next_retry_at"?: string | null,"oncall_event_id"?: string | null,"provider_message_id"?: string | null,"report_id"?: string | null,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["notification_status"],"system_alert_id"?: string | null,"template": string,"thread_key"?: string | null,"updated_at"?: string,"user_id"?: string | null
+                    "account_event_id"?: string | null,"attempts"?: number,"channel": Database["public"]['Enums']["notification_channel"],"client_report_send_id"?: string | null,"context"?: NonNullable<Json>,"created_at"?: string,"dedupe_key"?: string,"error"?: string | null,"hold_until"?: string | null,"id"?: string,"incident_id"?: string | null,"maintenance_series_id"?: string | null,"maintenance_window_id"?: string | null,"next_retry_at"?: string | null,"oncall_event_id"?: string | null,"provider_message_id"?: string | null,"report_id"?: string | null,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["notification_status"],"system_alert_id"?: string | null,"template": string,"thread_key"?: string | null,"updated_at"?: string,"user_id"?: string | null
                   }
                   Update: {
-                    "account_event_id"?: string | null,"attempts"?: number,"channel"?: Database["public"]['Enums']["notification_channel"],"context"?: NonNullable<Json>,"created_at"?: string,"dedupe_key"?: string,"error"?: string | null,"hold_until"?: string | null,"id"?: string,"incident_id"?: string | null,"maintenance_series_id"?: string | null,"maintenance_window_id"?: string | null,"next_retry_at"?: string | null,"oncall_event_id"?: string | null,"provider_message_id"?: string | null,"report_id"?: string | null,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["notification_status"],"system_alert_id"?: string | null,"template"?: string,"thread_key"?: string | null,"updated_at"?: string,"user_id"?: string | null
+                    "account_event_id"?: string | null,"attempts"?: number,"channel"?: Database["public"]['Enums']["notification_channel"],"client_report_send_id"?: string | null,"context"?: NonNullable<Json>,"created_at"?: string,"dedupe_key"?: string,"error"?: string | null,"hold_until"?: string | null,"id"?: string,"incident_id"?: string | null,"maintenance_series_id"?: string | null,"maintenance_window_id"?: string | null,"next_retry_at"?: string | null,"oncall_event_id"?: string | null,"provider_message_id"?: string | null,"report_id"?: string | null,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["notification_status"],"system_alert_id"?: string | null,"template"?: string,"thread_key"?: string | null,"updated_at"?: string,"user_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -614,6 +666,12 @@ isOneToOne: false
       columns: ["account_event_id"]
 isOneToOne: false
       referencedRelation: "account_events"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_client_report_send_id_fkey"
+      columns: ["client_report_send_id"]
+isOneToOne: false
+      referencedRelation: "client_report_sends"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "notifications_incident_id_fkey"
@@ -809,14 +867,14 @@ isOneToOne: false
                   ]
                 },"organisation_settings": {
                   Row: {
-                    "created_at": string,"down_reminder_min": number,"id": string,"problem_reminder_min": number,"response_days": (number)[],"response_end": string,"response_start": string,"singleton": boolean,"updated_at": string
+                    "client_reports_on": boolean,"created_at": string,"daily_digest_on": boolean,"down_reminder_min": number,"id": string,"problem_reminder_min": number,"response_days": (number)[],"response_end": string,"response_start": string,"singleton": boolean,"updated_at": string,"weekly_summary_on": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"down_reminder_min"?: number,"id"?: string,"problem_reminder_min"?: number,"response_days"?: (number)[],"response_end"?: string,"response_start"?: string,"singleton"?: boolean,"updated_at"?: string
+                    "client_reports_on"?: boolean,"created_at"?: string,"daily_digest_on"?: boolean,"down_reminder_min"?: number,"id"?: string,"problem_reminder_min"?: number,"response_days"?: (number)[],"response_end"?: string,"response_start"?: string,"singleton"?: boolean,"updated_at"?: string,"weekly_summary_on"?: boolean
                   }
                   Update: {
-                    "created_at"?: string,"down_reminder_min"?: number,"id"?: string,"problem_reminder_min"?: number,"response_days"?: (number)[],"response_end"?: string,"response_start"?: string,"singleton"?: boolean,"updated_at"?: string
+                    "client_reports_on"?: boolean,"created_at"?: string,"daily_digest_on"?: boolean,"down_reminder_min"?: number,"id"?: string,"problem_reminder_min"?: number,"response_days"?: (number)[],"response_end"?: string,"response_start"?: string,"singleton"?: boolean,"updated_at"?: string,"weekly_summary_on"?: boolean
                   }
                   Relationships: [
                     
@@ -1056,10 +1114,11 @@ isOneToOne: false
 { Args: { "p_phrase": string }; Returns: Json
                            },
 "claim_notifications":
-{ Args: { "p_account"?: boolean,"p_channel": Database["public"]['Enums']["notification_channel"],"p_incident_id"?: string,"p_limit"?: number,"p_oncall"?: boolean,"p_reports"?: boolean,"p_series"?: boolean }; Returns: {
+{ Args: { "p_account"?: boolean,"p_channel": Database["public"]['Enums']["notification_channel"],"p_client_reports"?: boolean,"p_incident_id"?: string,"p_limit"?: number,"p_oncall"?: boolean,"p_reports"?: boolean,"p_series"?: boolean }; Returns: {
               "account_event_id": string | null,
 "attempts": number,
 "channel": Database["public"]['Enums']["notification_channel"],
+"client_report_send_id": string | null,
 "context": NonNullable<Json>,
 "created_at": string,
 "dedupe_key": string,
@@ -1185,6 +1244,9 @@ isOneToOne: false
                            },
 "end_window_early":
 { Args: { "p_reason": string,"p_window_id": string }; Returns: undefined
+                           },
+"engine_auto_send_client_report":
+{ Args: { "p_now": string,"p_report_id": string }; Returns: string
                            },
 "engine_cancel_flap_summary":
 { Args: { "p_incident_id": string }; Returns: undefined
@@ -1409,6 +1471,9 @@ isOneToOne: false
               "display_name": string,"email": string,"id": string,"role": Database["public"]['Enums']["app_role"],"status": string
             }[]
                            },
+"note_client_report_change":
+{ Args: { "p_changed": boolean,"p_report_id": string }; Returns: undefined
+                           },
 "oncall_extend_shifts":
 { Args: { "p_until": string }; Returns: number
                            },
@@ -1494,6 +1559,9 @@ isOneToOne: false
 "revoke_invite":
 { Args: { "p_email": string,"p_reason": string }; Returns: undefined
                            },
+"save_client_report_draft":
+{ Args: { "p_client_id": string,"p_figures": Json,"p_generated_at": string,"p_month": string,"p_path": string }; Returns: string
+                           },
 "save_escalation_policies":
 { Args: { "p_down_reminder_min": number,"p_note": string,"p_policies": Json,"p_problem_reminder_min": number }; Returns: undefined
                            },
@@ -1512,6 +1580,9 @@ isOneToOne: false
 "send_channel_test":
 { Args: { "p_channel": string }; Returns: string
                            },
+"send_client_report":
+{ Args: { "p_kind": string,"p_note"?: string,"p_report_id": string,"p_sent_path"?: string,"p_version"?: string }; Returns: string
+                           },
 "send_client_update_reminder":
 { Args: { "p_incident_id": string }; Returns: boolean
                            },
@@ -1521,11 +1592,17 @@ isOneToOne: false
 "set_chat_user_id":
 { Args: { "p_chat_id": string,"p_user_id": string }; Returns: undefined
                            },
+"set_client_report_settings":
+{ Args: { "p_client_id": string,"p_delivery": string,"p_emails": (string)[],"p_language": string,"p_note": string }; Returns: undefined
+                           },
 "set_management":
 { Args: { "p_note": string,"p_on": boolean,"p_user_id": string }; Returns: undefined
                            },
 "set_oncall_checklist":
 { Args: { "p_dnd_allowed": boolean,"p_mentions_only": boolean }; Returns: undefined
+                           },
+"set_scheduled_report":
+{ Args: { "p_kind": string,"p_on": boolean }; Returns: undefined
                            },
 "set_site_monitoring":
 { Args: { "p_on": boolean,"p_site_id": string }; Returns: undefined

@@ -44,6 +44,12 @@
     "features/organisation/actions.ts#setWeeklySummary": {
       "rpc": ["set_weekly_summary"]
     },
+    "features/organisation/actions.ts#setReportSettings": {
+      "rpc": ["set_client_report_settings"]
+    },
+    "features/reports/actions.ts#setScheduledReport": {
+      "rpc": ["set_scheduled_report"]
+    },
     "features/settings/actions.ts#inviteUser": {
       "rpc": ["invite_user"]
     },
@@ -211,6 +217,9 @@
     },
     "features/organisation/actions.ts#checkPhrase": {
       "exempt": "Check phrase: reads where a phrase is found on the stored clean pages; changes nothing."
+    },
+    "app/api/reports/[clientId]/[month]/send/route.ts#POST": {
+      "rpc": ["send_client_report"]
     }
   },
   "routes": {

@@ -116,7 +116,7 @@ export function reportPdfHandler(deps: PdfRouteDeps = {}) {
         // the row without its file (an upload that failed): print it from the stored figures
         return printed(
           who.profile.id,
-          pdfModel(draft.figures),
+          pdfModel(draft.figures, { amNote: draft.amNote }),
           `${reportId(draft.figures)} ${client.name}.pdf`,
         );
       }

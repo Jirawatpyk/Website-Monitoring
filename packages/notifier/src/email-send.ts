@@ -13,6 +13,10 @@ export interface EmailSendOptions {
   to: string | readonly string[];
   /** Copied in; left out of the request when empty (D-081). */
   cc?: readonly string[];
+  /** Where a reply goes (a client report: its AM, D-083). */
+  replyTo?: string;
+  /** Files attached, as base64 (a client report's PDF, D-083). */
+  attachments?: readonly { filename: string; content: string }[];
   /**
    * One key per message (`notification-<id>`): Resend answers a repeated key with the first
    * result for 24 h, so a retry after an unrecorded success never sends the email twice.
@@ -33,7 +37,17 @@ const EMAIL_ADDRESS = /[^\s<>"'@,;]+@[^\s<>"'@,;]+/g;
  */
 export async function sendEmail(
   message: EmailMessage,
-  { apiKey, from, to, cc, idempotencyKey, timeoutMs = 10_000, fetchImpl = fetch }: EmailSendOptions,
+  {
+    apiKey,
+    from,
+    to,
+    cc,
+    replyTo,
+    attachments,
+    idempotencyKey,
+    timeoutMs = 10_000,
+    fetchImpl = fetch,
+  }: EmailSendOptions,
 ): Promise<EmailSendResult> {
   try {
     const res = await fetchImpl(RESEND_URL, {
@@ -47,6 +61,8 @@ export async function sendEmail(
         from,
         to: typeof to === 'string' ? [to] : [...to],
         ...(cc?.length ? { cc: [...cc] } : {}),
+        ...(replyTo ? { reply_to: replyTo } : {}),
+        ...(attachments?.length ? { attachments: attachments.map((a) => ({ ...a })) } : {}),
         subject: message.subject,
         html: message.html,
         text: message.text,

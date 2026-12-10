@@ -5,6 +5,7 @@ import { pickMonth, ReportsView } from '@/features/reports';
 import { loadReportsPage } from '@/features/reports/server';
 import { NoAccess } from '@/components/states';
 import { getAccess } from '@/lib/auth/session';
+import { reportSenderAddress } from '@/lib/env';
 import { createClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Uptime reports' };
@@ -33,13 +34,21 @@ export default async function ReportsPage({
   }
   const now = new Date();
   const month = pickMonth((await searchParams).month, now);
-  const data = await loadReportsPage(await createClient(), month, now);
+  const data = await loadReportsPage(await createClient(), month, now, {
+    id: access.profile.id,
+    role: access.profile.role,
+  });
+
   return (
     <Container>
       <ReportsView
         data={data}
         asOf={`${formatDay(now, { weekday: true })} ${formatTime(now)}`}
+        now={now.toISOString()}
         canOpen={access.profile.role !== 'viewer'}
+        canSwitch={access.profile.role === 'admin'}
+        sender={access.profile.displayName}
+        fromAddress={reportSenderAddress()}
       />
     </Container>
   );

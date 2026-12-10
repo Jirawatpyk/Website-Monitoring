@@ -75,6 +75,10 @@ table.page { width: 100%; border-collapse: collapse; }
 table.page > thead > tr > td { padding: 0 0 10px; text-align: left; border: 0; }
 table.page > tbody > tr > td { padding: 0; text-align: left; border: 0; font-variant-numeric: normal; }
 .strip { display: flex; justify-content: space-between; font-size: 8px; color: var(--aura-fg-secondary); font-weight: 400; }
+.note { break-inside: avoid; margin: 8px 0 16px; padding: 12px 16px; border: 1px solid var(--aura-border-default); border-radius: var(--aura-radius-md); }
+.note h2 { margin: 0 0 6px; }
+.note p { margin: 0; font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
+.note .by { margin-top: 6px; color: var(--aura-fg-secondary); }
 footer.measure { margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--aura-border-default); font-size: 10px; line-height: 1.55; color: var(--aura-fg-secondary); break-inside: avoid; }
 footer.measure b { color: var(--aura-fg-primary); }
 footer.measure .id { display: block; margin-top: 8px; }
@@ -134,6 +138,7 @@ export function reportDocument(model: PdfModel, head: string): string {
 <section class="avail"><h2>Daily availability</h2>${sites}<div class="legend"><span>${swatch('ok')}Fully available</span><span>${swatch('degraded')}Degraded (site reachable)</span><span>${swatch('outage')}Outage</span><span>${swatch('ok', true)}Planned maintenance (not counted)</span>${model.sites.some((s) => s.days.some((x) => x.kind === 'none')) ? `<span>${swatch('none')}Not monitored</span>` : ''}<span class="end">Each day shows its worst event</span></div></section>
 <section><h2>By website</h2><table><thead><tr><th>Website</th><th>Uptime</th><th>Downtime</th><th>Typical response</th><th>Slowest 5%</th><th>Incidents</th></tr></thead><tbody>${table}</tbody></table></section>
 <section>${incidents}</section>
+${model.amNote ? `<section class="note"><h2>Note from your account manager</h2><p>${esc(model.amNote.text)}</p>${model.amNote.by ? `<p class="by">— ${esc(model.amNote.by)}</p>` : ''}</section>` : ''}
 <footer class="measure"><b>How we measure.</b> ${esc(model.measure)}<span class="id mono">${esc(model.footer)}</span></footer>
 </td></tr></tbody></table>
 </body></html>`;

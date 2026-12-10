@@ -198,7 +198,8 @@ describe('account emails', () => {
     const { db, rpcCalls } = fakeDb(
       queue([], [], [], {
         'rpc.claim_notifications': (c: FakeCall) => {
-          if ((c.values as Record<string, unknown>).p_account && first) {
+          // A database a step behind refuses both newer parameters.
+          if ((c.values as Record<string, unknown>).p_account) {
             first = false;
             return { error: { message: 'Could not find the function', code: 'PGRST202' } };
           }
@@ -210,8 +211,30 @@ describe('account emails', () => {
     const result = await dispatchNotifications({ db, webhookUrl: undefined, email, appUrl, now, send });
     expect(result.ok).toBe(true);
     const claims = rpcCalls.filter((c) => c.name === 'claim_notifications').map((c) => c.args);
+    expect(first).toBe(false);
+    expect(claims).toHaveLength(3);
+    expect(claims[0]).toMatchObject({ p_account: true, p_client_reports: true });
+    expect(claims[1]).toMatchObject({ p_account: true });
+    expect(claims[1]).not.toHaveProperty('p_client_reports');
+    expect(claims[2]).not.toHaveProperty('p_account');
+    log.mockRestore();
+  });
+
+  it('a database without p_client_reports yet (S20b): claims account rows without it', async () => {
+    const { db, rpcCalls } = fakeDb(
+      queue([], [], [], {
+        'rpc.claim_notifications': (c: FakeCall) =>
+          (c.values as Record<string, unknown>).p_client_reports
+            ? { error: { message: 'Could not find the function', code: 'PGRST202' } }
+            : { data: [] },
+      }),
+    );
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await dispatchNotifications({ db, webhookUrl: undefined, email, appUrl, now })).ok).toBe(true);
+    const claims = rpcCalls.filter((c) => c.name === 'claim_notifications').map((c) => c.args);
     expect(claims).toHaveLength(2);
-    expect(claims[1]).not.toHaveProperty('p_account');
+    expect(claims[1]).toMatchObject({ p_account: true });
+    expect(claims[1]).not.toHaveProperty('p_client_reports');
     log.mockRestore();
   });
 });

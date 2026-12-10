@@ -19,6 +19,8 @@ const serverEnvSchema = z.object({
   GOOGLE_CHAT_REPORTS_WEBHOOK_URL: z.url().optional(),
   RESEND_API_KEY: z.string().optional(),
   ALERT_EMAIL_FROM: z.string().optional(),
+  /** The client reports' sender (S20b, D-083): "DxT Solutions <reports@…>". */
+  REPORT_EMAIL_FROM: z.string().optional(),
   PROBE_SECRET_HEADER_NAME: z.string().default('X-DxT-Monitor'),
   PROBE_SECRET_HEADER_VALUE: z.string().optional(),
   /** The Bangkok VPS's fixed public IP, shown on Add site for a WAF allowlist (S05; not a secret). */
@@ -67,6 +69,15 @@ export function serverEnv(): ServerEnv {
  * header's name — never its value. Read on their own so a page doesn't need every server secret
  * (`serverEnv()` refuses to run without them, e.g. in the CI e2e job).
  */
+/**
+ * The client reports' sender address for the Send confirm's From line (S20b, D-083): "reports@…" out of
+ * "DxT Solutions <reports@…>". Read on its own, as above: not a secret, and a page mustn't need them all.
+ */
+export function reportSenderAddress(): string {
+  const from = process.env.REPORT_EMAIL_FROM?.trim() ?? '';
+  return /<([^>]+)>/.exec(from)?.[1] ?? (from || 'reports@');
+}
+
 export function probeAllowlistInfo(): { bkkIp: string | null; secretHeaderName: string } {
   return {
     bkkIp: process.env.BKK_PROBE_IP?.trim() || null,
