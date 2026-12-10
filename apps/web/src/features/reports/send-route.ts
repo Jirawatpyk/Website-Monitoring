@@ -28,12 +28,17 @@ import { pdfModel } from './words';
 
 const SEND_ROLES = new Set(['admin', 'responder', 'stakeholder']);
 const paramsSchema = z.object({ clientId: z.uuid(), month: reportMonthSchema });
-const bodySchema = z.object({
-  kind: z.enum(['manual', 'resend']),
-  note: z.string().trim().max(1000, 'Keep the note to 1,000 characters or fewer.').optional(),
-  /** The draft the person reviewed (its generated_at). */
-  version: z.iso.datetime({ offset: true }).optional(),
-});
+/** A body our own dialog never sends — one plain sentence, not the validator's words. */
+const BAD_REQUEST = 'Check the request — reload the page and try again.';
+const bodySchema = z.object(
+  {
+    kind: z.enum(['manual', 'resend'], { error: BAD_REQUEST }),
+    note: z.string().trim().max(1000, 'Keep the note to 1,000 characters or fewer.').optional(),
+    /** The draft the person reviewed (its generated_at). */
+    version: z.iso.datetime({ offset: true, error: BAD_REQUEST }).optional(),
+  },
+  { error: BAD_REQUEST },
+);
 
 /** Hints whose message is already the sentence to show. */
 const SQL_WORDS = new Set([
@@ -89,7 +94,7 @@ export function reportSendHandler(deps: SendRouteDeps = {}) {
     const params = paramsSchema.safeParse(await ctx.params);
     if (!params.success) return refuse('No such report.', 404);
     const body = bodySchema.safeParse(await req.json().catch(() => null));
-    if (!body.success) return refuse(body.error.issues[0]?.message ?? 'Check the request.', 400);
+    if (!body.success) return refuse(body.error.issues[0]?.message ?? BAD_REQUEST, 400);
     const { clientId, month } = params.data;
     const { kind, version } = body.data;
     const note = kind === 'manual' && body.data.note ? body.data.note : null;

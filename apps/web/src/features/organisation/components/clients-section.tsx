@@ -102,7 +102,7 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
     {
       key: 'edit',
       label: 'Actions',
-      width: 64,
+      width: 80,
       align: 'end',
       render: (r) =>
         r.edit ? (

@@ -145,6 +145,19 @@ describe('POST /api/reports/[clientId]/[month]/send', () => {
     expect(d.rpc).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['not JSON', new Request('http://x', { method: 'POST', body: '{bad json' })],
+    ['an unknown kind', post({ kind: 'blast' })],
+    ['an unreadable version', post({ kind: 'manual', version: 'yesterday' })],
+  ])('a bad body (%s) gets one plain sentence', async (_, req) => {
+    const res = await deps().handler(req, ctx());
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      ok: false,
+      message: 'Check the request — reload the page and try again.',
+    });
+  });
+
   it('a draft that changed since the person looked is refused before printing', async () => {
     const d = deps();
     const res = await d.handler(
