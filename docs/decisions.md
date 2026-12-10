@@ -123,7 +123,7 @@ Decisions that settle a conflict between the PRD and the design spec, a conflict
    - If the live figures change later (a false alarm marked), the page says "Figures changed after it was sent on 1 Sep — the client has the copy sent then." This replaces D-073 item 15's wording for a sent draft.
    - "Sent" means delivered. A send that fails after its retries shows "Send failed — try again", doesn't count in "Reports sent", and may be sent again.
 7. **The email:**
-   - From `DxT Solutions <reports@…>` (env `REPORT_EMAIL_FROM`), To the contacts, Cc and Reply-To the AM. The domain must be one the monitor's own Resend key sends from: `reports@notify.dxtspace.com` (10 Dec — `reports@dxtspace.com` was refused with HTTP 403 on staging; `dxtspace.com` is verified in another Resend account).
+   - From `DxT Solutions <reports@…>` (env `REPORT_EMAIL_FROM`), To the contacts, Cc and Reply-To the AM. The domain must be one the monitor's own Resend key sends from: `reports@notify.dxtspace.com` (10 Dec: Resend refused `reports@dxtspace.com` on staging with HTTP 403 "This API key is not authorized to send emails from dxtspace.com"; the alerts already send from `notify.dxtspace.com` on staging and production).
    - Attachment `<Client> uptime report <YYYY-MM>.pdf`.
    - Subject and body in the client's language (`clients.language`); the PDF stays English (D-073 item 8).
    - **EN:**
@@ -147,6 +147,7 @@ Decisions that settle a conflict between the PRD and the design spec, a conflict
    - The Daily digest switch's note reads "Next today / tomorrow 09:00 · switching off takes effect now" instead of the board's "Last sent today 09:00": the sent time lives in `reports` (Admin-read), and the next run is what every role can be told. The board's "Overall X/17" sample count isn't printed.
    - The client report contacts are edited in a dialog from a pencil on each Clients row (from md, Admins), with one address per line; the Organisation board draws the column read-only.
    - A reason every row shares (the running month, someone who sends no client's report) is said once under the table; a row's own reason stays under its buttons. In the running month that reason comes before "needs a root cause" (the badge still shows), where MReports draws the root-cause one.
+   - A send the provider refuses at once (staging, 10 Dec) closes the confirm with an error toast, "The email to <client> couldn't be sent" / "Nothing reached the client. Try again from the row · logged in the audit log.", and the row reads "Send failed — try again"; never "on its way".
    - The pills take AURA's tone icon (StatusPill has no `icon` prop, as D-073 item 15): the words carry the state.
    - No "See a sample report" link on the Monthly card: there is no sample PDF to show, and a hard-coded one is sample data.
    - The PDF's AM note is signed by the person who sent it (an Admin may send), not always the client's AM.
