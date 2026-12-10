@@ -123,7 +123,7 @@ Decisions that settle a conflict between the PRD and the design spec, a conflict
    - If the live figures change later (a false alarm marked), the page says "Figures changed after it was sent on 1 Sep — the client has the copy sent then." This replaces D-073 item 15's wording for a sent draft.
    - "Sent" means delivered. A send that fails after its retries shows "Send failed — try again", doesn't count in "Reports sent", and may be sent again.
 7. **The email:**
-   - From `DxT Solutions <reports@…>` (env `REPORT_EMAIL_FROM`), To the contacts, Cc and Reply-To the AM.
+   - From `DxT Solutions <reports@…>` (env `REPORT_EMAIL_FROM`), To the contacts, Cc and Reply-To the AM. The domain must be one the monitor's own Resend key sends from: `reports@notify.dxtspace.com` (10 Dec — `reports@dxtspace.com` was refused with HTTP 403 on staging; `dxtspace.com` is verified in another Resend account).
    - Attachment `<Client> uptime report <YYYY-MM>.pdf`.
    - Subject and body in the client's language (`clients.language`); the PDF stays English (D-073 item 8).
    - **EN:**
