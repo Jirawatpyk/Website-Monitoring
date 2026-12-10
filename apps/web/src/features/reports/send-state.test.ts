@@ -181,6 +181,20 @@ describe('the Monthly switch off (D-083 item 8)', () => {
 });
 
 describe('sentTile with the Monthly switch off', () => {
+  it('a month with no draft has nothing waiting for the AM (/verify 10 Dec)', () => {
+    const off = { ...BASE, delivery: 'auto' as const, monthlyOn: false };
+    const rows = [
+      { view: sendView({ ...off, draft: null }), automatic: false },
+      { view: sendView({ ...BASE, draft: null }), automatic: false },
+      { view: sendView(BASE), automatic: false },
+    ];
+    expect(sentTile(rows, '2026-08', false, false)).toEqual({
+      label: 'Reports sent',
+      value: '0 / 3',
+      caption: '0 automatic · 1 draft waiting for the AM',
+    });
+  });
+
   it('the running month promises nothing on the 1st', () => {
     const rows = [{ view: sendView({ ...BASE, running: true, monthKey: '2026-12' }), automatic: false }];
     expect(sentTile(rows, '2026-12', true, false).caption).toBe('Monthly reports are switched off');

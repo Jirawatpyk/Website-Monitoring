@@ -46,6 +46,8 @@ export interface SendView {
   reason: string | null;
   /** This month goes out by itself (an automatic client, and it closed after the client turned so). */
   automatic: boolean;
+  /** A draft is stored (only a stored draft can be waiting for the AM). */
+  drafted: boolean;
   /** Delivered at least once. */
   sent: boolean;
   sentAutomatically: boolean;
@@ -144,6 +146,7 @@ export function sendView(i: SendInput): SendView {
     action: first ? 'resend' : 'send',
     reason,
     automatic,
+    drafted: i.draft !== null,
     sent: !!first,
     sentAutomatically: first?.kind === 'auto',
     resendLine: first?.deliveredAt
@@ -173,7 +176,7 @@ export function sentTile(
   }
   const sent = rows.filter((r) => r.view.sent);
   const auto = sent.filter((r) => r.view.sentAutomatically).length;
-  const waiting = rows.filter((r) => !r.view.sent && !r.automatic).length;
+  const waiting = rows.filter((r) => r.view.drafted && !r.view.sent && !r.automatic).length;
   return {
     label: 'Reports sent',
     value: `${sent.length} / ${rows.length}`,
