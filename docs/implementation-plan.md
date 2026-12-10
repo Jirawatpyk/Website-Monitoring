@@ -43,7 +43,7 @@
 | S19 | Go-live readiness: UAT, game day, parallel run | 2 | M | — | S10–S18 | buffer + 2-week run | In progress |
 | G2 | **Team go-live gate** | 2 | — | — | S19 | end 5 + run (≈ 18–20 Nov; re-baselined 21 Nov: ≈ Fri 27 Nov, D-071) | Todo |
 | S20 | Uptime reports & monthly PDF | 3 · P2 | L | FR-15 | G2 (waived, D-072) | 6 | Done |
-| S20b | Client report sending | 3 · P2 | M | FR-15 | S20, G2 (waived, D-082) | 7 | In review |
+| S20b | Client report sending | 3 · P2 | M | FR-15 | S20, G2 (waived, D-082) | 7 | Done |
 | S20c | PROBLEM ladder restarts from L0 on a new cause | 3 · P1 | M | — | S13 | 7 | Done |
 | S21 | Client status page | 3 · P2 | L | FR-16 | S20 | 7 | Todo |
 | S22 | Post-incident review | 3 · P2 | M | FR-18 | G2 | 8 | Todo |
@@ -839,6 +839,7 @@ Re-measure after S06 / S06b (the first slices heavy on screens) and adjust if sc
     - The Send dialog from the table (a Resend test-sink contact, never confirmed, removed after): Cancel and Escape return focus to the row's Send.
     - 390 / 820 / 1440, light and dark: no sideways scroll; the phone sheet returns focus to its card.
     - Fixed on the way (`01fbf94`, `ed12621`): Organisation's "Actions" header clipped at 1440; a malformed request body now answers one plain sentence; "Reports sent" counted a month with no draft as "1 draft waiting for the AM".
+  - **Done 10 Dec 2026:** #256 merged (`e6fd7d5`); `migrate-production` applied the three migrations and production is live. Its log after the deploy had no error and no 5xx; the report-drafts cron read all six clients (`unchanged: 6`) and sent nothing, every client being "Draft, AM sends". `REPORT_EMAIL_FROM` on `dxt-monitor` is the `notify.dxtspace.com` sender. No Done-when line needed a production check. `staging` reset to `main`.
   - **After the merge (Tao):** production contacts start from the old `clients.contact_email` values (copied, then the column dropped) — check each client on Settings › Organisation before anyone sends. Nothing goes out automatically until a client is set to "Sent monthly", and then only for months that close after that.
 
 ### S20c · PROBLEM ladder restarts from L0 on a new cause
