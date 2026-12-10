@@ -174,10 +174,10 @@ export function ReportsView({
     setSendIsOpen(true);
   };
   const known = data.rows.filter((r) => r.delivery !== null);
-  // the Monthly switch off: nothing goes by itself (D-083 item 8)
-  const autoClients = data.switches.monthly
-    ? known.filter((r) => r.delivery === 'auto').map((r) => r.client)
-    : [];
+  const automaticClients = known.filter((r) => r.delivery === 'auto').map((r) => r.client);
+  // the Monthly switch off: nothing goes by itself (D-083 item 8); the Monthly card still names who
+  // goes automatically once it is back on (spec re-check, 10 Dec)
+  const autoClients = data.switches.monthly ? automaticClients : [];
   // one reason every row shares is said once under the table, not on each row (D-083 item 9)
   const shared =
     data.rows.length > 1 &&
@@ -474,7 +474,7 @@ export function ReportsView({
       )}
 
       <ScheduledReports
-        cards={scheduledCards(data.switches, autoClients, known.length, new Date(now))}
+        cards={scheduledCards(data.switches, automaticClients, known.length, new Date(now))}
         canSwitch={canSwitch}
         ready={data.switches.ready}
       />

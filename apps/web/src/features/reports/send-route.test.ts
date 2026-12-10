@@ -149,6 +149,7 @@ describe('POST /api/reports/[clientId]/[month]/send', () => {
     ['not JSON', new Request('http://x', { method: 'POST', body: '{bad json' })],
     ['an unknown kind', post({ kind: 'blast' })],
     ['an unreadable version', post({ kind: 'manual', version: 'yesterday' })],
+    ['a note that isn’t text', post({ kind: 'manual', note: 5 })],
   ])('a bad body (%s) gets one plain sentence', async (_, req) => {
     const res = await deps().handler(req, ctx());
     expect(res.status).toBe(400);

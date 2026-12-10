@@ -74,9 +74,16 @@ export function SendDialog({
       }
       if (body.failed) {
         // logged and frozen, but the email didn't go: the row says "Send failed — try again"
-        toast.error(`The email to ${row.client} couldn’t be sent`, {
-          description: 'Nothing reached the client. Try again from the row · logged in the audit log.',
-        });
+        toast.error(
+          resend
+            ? `The second copy to ${row.client} couldn’t be sent`
+            : `The email to ${row.client} couldn’t be sent`,
+          {
+            description: resend
+              ? 'The client still has the copy sent before. Try again from the row · logged in the audit log.'
+              : 'Nothing reached the client. Try again from the row · logged in the audit log.',
+          },
+        );
         onClose();
         router.refresh();
         return;

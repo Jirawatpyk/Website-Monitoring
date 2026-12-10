@@ -178,7 +178,44 @@ describe('SendDialog when the provider refuses at once', () => {
     );
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Send/ }));
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(toast.error.mock.calls[0]![0]).toContain('couldn’t be sent');
+    expect(toast.error.mock.calls[0]![0]).toBe('The email to realme couldn’t be sent');
+    expect(toast.error.mock.calls[0]![1]).toEqual({
+      description: 'Nothing reached the client. Try again from the row · logged in the audit log.',
+    });
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('a failed Resend says the client still has the first copy', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, sendId: 's2', delivered: false, failed: true }), {
+        status: 200,
+      }),
+    );
+    const sent = [
+      {
+        kind: 'manual' as const,
+        deliveredAt: '2026-09-01T03:00:00Z',
+        failedAt: null,
+        createdAt: '2026-09-01T02:59:00Z',
+        by: 'Thee',
+      },
+    ];
+    render(
+      <SendDialog
+        open
+        row={row(sent)}
+        month="2026-08"
+        sender="Tao"
+        fromAddress="reports@"
+        onClose={vi.fn()}
+      />,
+    );
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Resend/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(toast.error.mock.calls[0]![0]).toBe('The second copy to realme couldn’t be sent');
+    expect(toast.error.mock.calls[0]![1]).toEqual({
+      description:
+        'The client still has the copy sent before. Try again from the row · logged in the audit log.',
+    });
   });
 });

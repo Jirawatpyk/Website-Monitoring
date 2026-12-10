@@ -13,6 +13,7 @@ import { SEND_WORDS } from './send-state';
 import { takePreview } from './pdf-route';
 import { renderReportPdf } from './pdf/render';
 import { loadDrafts } from './queries';
+import { loadScheduledReports } from './switches';
 import { pdfModel } from './words';
 
 /**
@@ -33,7 +34,11 @@ const BAD_REQUEST = 'Check the request — reload the page and try again.';
 const bodySchema = z.object(
   {
     kind: z.enum(['manual', 'resend'], { error: BAD_REQUEST }),
-    note: z.string().trim().max(1000, 'Keep the note to 1,000 characters or fewer.').optional(),
+    note: z
+      .string({ error: BAD_REQUEST })
+      .trim()
+      .max(1000, 'Keep the note to 1,000 characters or fewer.')
+      .optional(),
     /** The draft the person reviewed (its generated_at). */
     version: z.iso.datetime({ offset: true, error: BAD_REQUEST }).optional(),
   },
@@ -107,7 +112,11 @@ export function reportSendHandler(deps: SendRouteDeps = {}) {
         return refuse('Only an Admin or the client’s AM can send its report.', 403);
     }
     const draft = (await loadDrafts(db, month, clientId)).get(clientId);
-    if (!draft?.figures) return refuse(SEND_WORDS.noDraft, 404);
+    if (!draft?.figures)
+      return refuse(
+        (await loadScheduledReports(db)).monthly ? SEND_WORDS.noDraft : SEND_WORDS.monthlyOff,
+        404,
+      );
     // The draft the person looked at must be the one sent (db review M4); a frozen one can't move.
     if (
       kind === 'manual' &&
