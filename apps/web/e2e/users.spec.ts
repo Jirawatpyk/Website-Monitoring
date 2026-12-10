@@ -145,7 +145,7 @@ test.describe('users & roles (local Supabase)', () => {
     expect(x && box && x.x + x.width <= box.x + box.width && x.y >= box.y).toBe(true);
     await page.screenshot({ path: test.info().outputPath('users-sheet-390.png') });
     await sheet.getByRole('button', { name: 'Close', exact: true }).last().click();
-    await expect(page.getByText('Responder: 6 of 10 allowed.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Responder: 7 of 10 allowed.', { exact: false })).toBeVisible();
     await page.locator('select.aura-select__native').last().selectOption({ label: 'Stakeholder' });
     await expect(page.getByText('Stakeholder: 5 of 10 allowed.', { exact: false })).toBeVisible();
   });

@@ -254,7 +254,7 @@ export function roleDiff(from: Role, to: Role, opts: { managesClients: boolean }
 }
 
 /**
- * One role's rows (MUsers' Role select, the User guide's phone matrix) and its foot: "Responder: 6 of
+ * One role's rows (MUsers' Role select, the User guide's phone matrix) and its foot: "Responder: 7 of
  * 10 allowed." `rows` narrows the matrix (the guide leaves out rows for features not built, D-070).
  */
 export function roleRows(role: Role, rows: readonly MatrixRow[] = ROLE_MATRIX) {
