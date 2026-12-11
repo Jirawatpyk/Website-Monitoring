@@ -136,7 +136,8 @@
   .dxt-sw {
     width: calc(var(--spacing) * 2);
   }
-  .dxt-bars .dxt-day {
+  /* the bars, the legend and the popover swatches alike, as the board's --day-cap */
+  .dxt-day {
     --dxt-day-cap: calc(var(--spacing) * 1.25);
   }
 }

@@ -259,7 +259,11 @@ function Windowed({
         { value: '90', label: labels.windowDays[90] },
       ]}
       value={String(days)}
-      onChange={(v) => setDays(v === '30' ? 30 : 90)}
+      onChange={(v) => {
+        // a popover left open in the other window doesn't come back with it (spec-checker)
+        setPop(null);
+        setDays(v === '30' ? 30 : 90);
+      }}
       size="sm"
       touchHeight={phone}
     />

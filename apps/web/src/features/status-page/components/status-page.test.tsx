@@ -227,6 +227,19 @@ describe('the day bars (desktop)', () => {
     expect(b).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('switching the window closes an open day; coming back doesn’t reopen it', () => {
+    page({ incidents: [past] });
+    fireEvent.click(screen.getByRole('button', { name: '2 Sep · Outage 11 min' }));
+    expect(screen.getByRole('dialog', { name: 'Wed 2 Sep · details' })).toBeInTheDocument();
+    const [thirty, ninety] = [
+      screen.getAllByRole('radio', { name: '30 days' })[0]!,
+      screen.getAllByRole('radio', { name: '90 days' })[0]!,
+    ];
+    fireEvent.click(thirty);
+    fireEvent.click(ninety);
+    expect(screen.queryByRole('dialog', { name: 'Wed 2 Sep · details' })).toBeNull();
+  });
+
   it('one Tab stop per site: only today is tabbable, ← moves to yesterday', () => {
     page();
     const group = screen.getAllByRole('group', { name: /daily availability, last 90 days/ })[0]!;
