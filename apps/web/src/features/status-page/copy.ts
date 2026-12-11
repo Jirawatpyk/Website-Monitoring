@@ -11,6 +11,7 @@ export type DayKind = 'ok' | 'degraded' | 'outage' | 'none';
 
 export interface StatusWords {
   title: string;
+  eyebrow: string;
   states: Record<PublicState, string>;
   day: Record<DayKind, string>;
   maintenance: string;
@@ -80,6 +81,7 @@ export type DegradedTrigger = 'slow' | 'key_page' | 'regional' | 'intermittent';
 
 const EN: StatusWords = {
   title: 'Website status',
+  eyebrow: 'WEBSITE STATUS',
   states: {
     operational: 'Operational',
     degraded: 'Degraded',
@@ -182,6 +184,7 @@ const EN: StatusWords = {
 
 const TH: StatusWords = {
   title: 'สถานะเว็บไซต์',
+  eyebrow: 'สถานะเว็บไซต์',
   states: {
     operational: 'ใช้งานได้ปกติ',
     degraded: 'ประสิทธิภาพลดลง',

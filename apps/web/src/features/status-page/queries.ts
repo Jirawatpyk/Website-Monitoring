@@ -6,7 +6,7 @@ import type { ClientLang, Tier } from '@dxt/shared';
 import { maintenanceSpansBySite } from '@/features/sites/server';
 import { loadIncidents, loadStopped } from '@/features/reports/server';
 import { bangkokWindow } from '@dxt/engine';
-import type { StatusInput, StatusSiteRow, StatusWindow } from './model';
+import type { StatusInput, StatusSiteRow } from './model';
 
 /**
  * The public status page's reads (S21, D-084), as the service role — the page has no session. One
@@ -58,16 +58,15 @@ function hostOf(url: string | null): string | null {
   }
 }
 
-/** Everything `buildStatusPage` needs for one client, over the window. */
+/** Everything `buildStatusPage` needs for one client, over the last 90 days. */
 export async function loadStatusInput(
   db: DbClient,
   client: StatusClient,
   now: Date,
-  days: StatusWindow,
   lang: ClientLang,
 ): Promise<StatusInput> {
   const ids = client.sites.map((s) => s.id);
-  const { from } = bangkokWindow(days, now);
+  const { from } = bangkokWindow(90, now); // both windows come from the longer one
   const mine = new Set(ids);
   const [status, incidents, maintenance, stopped, beats, locations] = await Promise.all([
     ids.length
@@ -101,7 +100,6 @@ export async function loadStatusInput(
 
   return {
     now,
-    days,
     lang,
     clientName: client.name,
     sites,

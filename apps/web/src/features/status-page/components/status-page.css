@@ -1,0 +1,125 @@
+/*
+ * The public status page's day bars (S21, boards StatusPage / MStatusPage, D-084 item 9). One set of
+ * rules for the bars, the legend swatches and the popover swatch. AURA tokens only: the outage cell is
+ * red-600 with a white ×, as the PDF (D-073 item 15); maintenance is the dark cap on top of the bar.
+ */
+.dxt-day {
+  --dxt-day-cap: 5px;
+  display: block;
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  border-radius: 2px;
+  background: var(--aura-lime-500);
+  print-color-adjust: exact;
+}
+.dxt-day[data-k='degraded'] {
+  background:
+    repeating-linear-gradient(135deg, var(--aura-zinc-900) 0 1.5px, transparent 1.5px 4px),
+    var(--aura-amber-500);
+  opacity: 0.95;
+}
+.dxt-day[data-k='outage'] {
+  background: var(--aura-red-600);
+}
+.dxt-day[data-k='outage'][data-x='1']::after {
+  content: '×';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--aura-zinc-0);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+.dxt-day[data-k='none'] {
+  background: repeating-linear-gradient(135deg, var(--aura-border-control) 0 1.5px, transparent 1.5px 4px);
+  box-shadow: inset 0 0 0 1px var(--aura-border-default);
+}
+.dxt-day[data-m='1'] {
+  box-shadow: inset 0 var(--dxt-day-cap) 0 0 var(--aura-fg-secondary);
+}
+.dxt-day[data-k='none'][data-m='1'] {
+  box-shadow:
+    inset 0 var(--dxt-day-cap) 0 0 var(--aura-fg-secondary),
+    inset 0 0 0 1px var(--aura-border-default);
+}
+
+/* Heights: an outage stands tallest, then degraded, then a normal day (desktop 40 / 32 / 24, phone 32 / 26 / 20). */
+.dxt-bars {
+  --dxt-h-out: 32px;
+  --dxt-h-deg: 26px;
+  --dxt-h-ok: 20px;
+}
+@media (min-width: 768px) {
+  .dxt-bars {
+    --dxt-h-out: 40px;
+    --dxt-h-deg: 32px;
+    --dxt-h-ok: 24px;
+  }
+}
+.dxt-bars .dxt-day {
+  height: var(--dxt-h-ok);
+}
+.dxt-bars .dxt-day[data-k='degraded'] {
+  height: var(--dxt-h-deg);
+}
+.dxt-bars .dxt-day[data-k='outage'] {
+  height: var(--dxt-h-out);
+}
+
+.dxt-day-btn {
+  all: unset;
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.dxt-day-btn:focus-visible {
+  outline: 2px solid var(--aura-fg-accent);
+  outline-offset: 2px;
+}
+.dxt-day-btn[aria-expanded='true'] .dxt-day {
+  outline: 2px solid var(--aura-fg-primary);
+  outline-offset: 1px;
+}
+.dxt-day-btn:hover .dxt-day {
+  filter: brightness(0.92);
+}
+
+.dxt-sw {
+  width: 8px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.dxt-strip {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 0 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.dxt-strip:focus-visible {
+  outline: 2px solid var(--aura-fg-accent);
+  outline-offset: 3px;
+}
+.dxt-strip:hover .dxt-day {
+  filter: brightness(0.94);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dxt-day-btn .dxt-day,
+  .dxt-strip .dxt-day {
+    transition: filter 120ms ease;
+  }
+}

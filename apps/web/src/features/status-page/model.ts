@@ -49,7 +49,6 @@ export interface StatusSiteRow extends FigureSite {
 
 export interface StatusInput {
   now: Date;
-  days: StatusWindow;
   lang: ClientLang;
   clientName: string;
   sites: readonly StatusSiteRow[];
@@ -64,6 +63,8 @@ export interface StatusInput {
 export interface DayView {
   /** "Fri 25 Sep" (the popover's heading). */
   date: string;
+  /** "25 Sep" (the phone's row labels). */
+  short: string;
   kind: DayKind;
   maintenance: boolean;
   /** "Degraded · 14 min", "Outage · 7 min so far", "Operational". */
@@ -111,15 +112,14 @@ export interface BannerView {
 /** The page's fixed words (plain strings: they cross to the client components). */
 export interface StatusLabels {
   title: string;
+  /** The phone board's eyebrow over the client name. */
+  eyebrow: string;
   websites: string;
-  availability: string;
-  daysAgo: string;
   today: string;
   legend: Record<DayKind | 'maintenance', string>;
   legendNote: string;
   legendNoteTouch: string;
   past: string;
-  lastDays: string;
   noEvents: string;
   noEventsBody: string;
   footer: string;
@@ -129,20 +129,28 @@ export interface StatusLabels {
   close: string;
   details: string;
   viewDays: string;
-  allDays: string;
   windowDays: Record<StatusWindow, string>;
+}
+
+/** One time window (30 or 90 days): the bars, uptime and past incidents over it. */
+export interface WindowView {
+  sites: SiteView[];
+  events: EventView[];
+  availability: string;
+  daysAgo: string;
+  lastDays: string;
+  allDays: string;
+  /** Per-site words that take a count, already worked out (the phone sheet). */
+  sheet: Record<string, { sub: string; withEvents: string; daysWithEvents: string }>;
 }
 
 export interface StatusPageView {
   lang: ClientLang;
-  days: StatusWindow;
   clientName: string;
   banner: BannerView;
-  sites: SiteView[];
-  events: EventView[];
   labels: StatusLabels;
-  /** Per-site words that take a count, already worked out (the sheet filter). */
-  sheet: Record<string, { sub: string; withEvents: string; daysWithEvents: string }>;
+  /** Desktop opens on 90 days, the phone on 30 (the boards). */
+  windows: Record<StatusWindow, WindowView>;
 }
 
 const DAY_MS = 86_400_000;
@@ -190,9 +198,8 @@ function maintenanceSpanWords(spans: readonly Span[], day: Date, lang: ClientLan
 }
 
 export function buildStatusPage(input: StatusInput): StatusPageView {
-  const { now, lang, days: n } = input;
+  const { now, lang } = input;
   const w = wordsFor(lang);
-  const window = bangkokWindow(n, now);
   const causesByNumber = new Map(input.incidents.map((i) => [i.number, causesOf(i)] as const));
   const openBySite = new Map(
     input.incidents.filter((i) => i.resolvedAt === null).map((i) => [i.siteId, i] as const),
@@ -213,53 +220,14 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
   const banner = statusBanner(nowRows, { now, engineFault: input.engineFault });
   const stale = banner.kind === 'stale';
 
-  const sites: SiteView[] = input.sites.map((s, idx) => {
-    const siteInput = reportSiteInput(s, input.incidents, input.maintenance, input.stopped, causesByNumber);
-    const report = siteMonth(siteInput, window);
-    const state = stale ? 'no_data' : publicStateOf(nowRows[idx]!, now);
-    const spans = input.maintenance.get(s.id) ?? [];
-    const dayViews = report.days.map((cell, i) =>
-      dayView(cell, window.days[i]!, i === report.days.length - 1, siteInput, causesByNumber, spans),
-    );
-    if (stale && dayViews.length) {
-      const today = dayViews[dayViews.length - 1]!;
-      const since = banner.lastCheckedAt ? formatClientTime(banner.lastCheckedAt, lang) : '—';
-      dayViews[dayViews.length - 1] = {
-        ...today,
-        kind: 'none',
-        state: w.day.none,
-        body: null,
-        note: w.noFreshSince(since),
-        aria: `${today.date} · ${w.day.none}`,
-      };
-    }
-    const uptimeValue = report.uptime === null ? null : formatPercent(report.uptime);
-    return {
-      key: `s${idx}`,
-      name: s.name,
-      host: s.host,
-      state,
-      stateLabel: w.states[state],
-      uptime: uptimeValue ? w.uptime(uptimeValue) : w.noUptime,
-      uptimeValue: uptimeValue ?? '—',
-      groupLabel: w.dailyAvailability(s.name, n),
-      eventDays: dayViews.filter((d) => d.eventful).length,
-      days: dayViews,
-    };
-  });
-
-  const view: StatusPageView = {
+  return {
     lang,
-    days: n,
     clientName: input.clientName,
     banner: bannerView(),
-    sites,
-    events: eventsOf(),
     labels: {
       title: w.title,
+      eyebrow: w.eyebrow,
       websites: w.websites,
-      availability: w.availability(n),
-      daysAgo: w.daysAgo(n),
       today: w.today,
       legend: {
         ok: w.day.ok,
@@ -271,7 +239,6 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
       legendNote: w.legendNote,
       legendNoteTouch: w.legendNoteTouch,
       past: w.past,
-      lastDays: w.lastDays(n),
       noEvents: w.noEvents,
       noEventsBody: w.noEventsBody,
       footer: w.footer,
@@ -281,21 +248,67 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
       close: w.close,
       details: w.details,
       viewDays: w.viewDays,
-      allDays: w.allDays(n),
       windowDays: { 30: w.windowDays(30), 90: w.windowDays(90) },
     },
-    sheet: Object.fromEntries(
-      sites.map((s) => [
-        s.key,
-        {
-          sub: w.sheetSub(n, s.uptime),
-          withEvents: w.withEvents(s.eventDays),
-          daysWithEvents: w.daysWithEvents(s.eventDays),
-        },
-      ]),
-    ),
+    windows: { 30: windowOf(30), 90: windowOf(90) },
   };
-  return view;
+
+  function windowOf(n: StatusWindow): WindowView {
+    const window = bangkokWindow(n, now);
+    const sites: SiteView[] = input.sites.map((s, idx) => {
+      const siteInput = reportSiteInput(s, input.incidents, input.maintenance, input.stopped, causesByNumber);
+      const report = siteMonth(siteInput, window);
+      const state = stale ? 'no_data' : publicStateOf(nowRows[idx]!, now);
+      const spans = input.maintenance.get(s.id) ?? [];
+      const dayViews = report.days.map((cell, i) =>
+        dayView(cell, window.days[i]!, i === report.days.length - 1, siteInput, causesByNumber, spans),
+      );
+      if (stale && dayViews.length) {
+        const today = dayViews[dayViews.length - 1]!;
+        const since = banner.lastCheckedAt ? formatClientTime(banner.lastCheckedAt, lang) : '—';
+        dayViews[dayViews.length - 1] = {
+          ...today,
+          kind: 'none',
+          state: w.day.none,
+          body: null,
+          note: w.noFreshSince(since),
+          aria: `${today.date} · ${w.day.none}`,
+        };
+      }
+      const uptimeValue = report.uptime === null ? null : formatPercent(report.uptime);
+      return {
+        key: `s${idx}`,
+        name: s.name,
+        host: s.host,
+        state,
+        stateLabel: w.states[state],
+        uptime: uptimeValue ? w.uptime(uptimeValue) : w.noUptime,
+        uptimeValue: uptimeValue ?? '—',
+        groupLabel: w.dailyAvailability(s.name, n),
+        eventDays: dayViews.filter((d) => d.eventful).length,
+        days: dayViews,
+      };
+    });
+
+    return {
+      sites,
+      events: eventsOf(window),
+      availability: w.availability(n),
+      daysAgo: w.daysAgo(n),
+      lastDays: w.lastDays(n),
+      allDays: w.allDays(n),
+      sheet: Object.fromEntries(
+        sites.map((x) => [
+          x.key,
+          {
+            sub: w.sheetSub(n, x.uptime),
+            withEvents: w.withEvents(x.eventDays),
+            daysWithEvents: w.daysWithEvents(x.eventDays),
+          },
+        ]),
+      ),
+    };
+  }
 
   function dayView(
     cell: { kind: DayKind; maintenance: boolean },
@@ -340,6 +353,7 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
       .join(' · ');
     return {
       date,
+      short,
       kind: cell.kind,
       maintenance: cell.maintenance,
       state,
@@ -408,7 +422,7 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
     }
   }
 
-  function eventsOf(): EventView[] {
+  function eventsOf(window: ReportMonth): EventView[] {
     const out: (EventView & { at: number })[] = [];
     input.sites.forEach((s) => {
       const report = siteMonth(
@@ -460,17 +474,11 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
   }
 }
 
-/** Reads `?days=` and `?lang=` safely: anything else falls back to the page's default. */
+/** Reads `?lang=` safely: anything else is the client's own language. */
 export function statusParams(
-  params: { days?: string | readonly string[]; lang?: string | readonly string[] },
-  defaults: { days: StatusWindow; lang: ClientLang },
-): { days: StatusWindow; lang: ClientLang } {
-  const one = (v: string | readonly string[] | undefined): string | undefined =>
-    typeof v === 'string' || v === undefined ? v : v[0];
-  const d = Number(one(params.days));
-  const l = one(params.lang);
-  return {
-    days: (STATUS_WINDOWS as readonly number[]).includes(d) ? (d as StatusWindow) : defaults.days,
-    lang: l === 'th' || l === 'en' ? l : defaults.lang,
-  };
+  params: { lang?: string | readonly string[] },
+  fallback: ClientLang,
+): ClientLang {
+  const l = typeof params.lang === 'string' || params.lang === undefined ? params.lang : params.lang[0];
+  return l === 'th' || l === 'en' ? l : fallback;
 }

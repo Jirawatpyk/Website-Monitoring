@@ -50,7 +50,6 @@ function incident(
 function input(over: Partial<StatusInput> = {}): StatusInput {
   return {
     now: NOW,
-    days: 90,
     lang: 'en',
     clientName: 'Bangkok Airways',
     sites: [site(TW, 'Bangkok Airways – Taiwan'), site(CN, 'Bangkok Airways – China')],
@@ -71,7 +70,7 @@ describe('the banner (spec §12, D-084 items 6–8)', () => {
       title: 'All websites are operational',
       lines: ['Last checked Fri 25 Sep 10:06 (UTC+7) · every minute from Bangkok, Singapore and Tokyo'],
     });
-    expect(v.sites.map((s) => s.stateLabel)).toEqual(['Operational', 'Operational']);
+    expect(v.windows[90].sites.map((s) => s.stateLabel)).toEqual(['Operational', 'Operational']);
   });
 
   it('mixed tiers and a missing location change the cadence line', () => {
@@ -96,8 +95,8 @@ describe('the banner (spec §12, D-084 items 6–8)', () => {
       'Started Fri 25 Sep 10:00 · 7 min so far · Last checked Fri 25 Sep 10:06 (UTC+7)',
     );
     expect(v.banner.lines[1]).toBe('Visitors can’t reach the website right now. Our team is working on it.');
-    expect(v.sites[0]!.state).toBe('outage');
-    expect(v.sites[1]!.state).toBe('operational');
+    expect(v.windows[90].sites[0]!.state).toBe('outage');
+    expect(v.windows[90].sites[1]!.state).toBe('operational');
   });
 
   it('an SSL PROBLEM is internal: the page stays green (§12)', () => {
@@ -111,8 +110,8 @@ describe('the banner (spec §12, D-084 items 6–8)', () => {
       }),
     );
     expect(v.banner.kind).toBe('operational');
-    expect(v.sites[0]!.stateLabel).toBe('Operational');
-    expect(v.events).toEqual([]);
+    expect(v.windows[90].sites[0]!.stateLabel).toBe('Operational');
+    expect(v.windows[90].events).toEqual([]);
   });
 
   it('a slow PROBLEM is Degraded, with its own banner', () => {
@@ -127,7 +126,7 @@ describe('the banner (spec §12, D-084 items 6–8)', () => {
     );
     expect(v.banner.title).toBe('Degraded performance · Bangkok Airways – Taiwan');
     expect(v.banner.lines[0]).toMatch(/^Started Fri 25 Sep 09:47 · 20 min so far/);
-    expect(v.sites[0]!.stateLabel).toBe('Degraded');
+    expect(v.windows[90].sites[0]!.stateLabel).toBe('Degraded');
   });
 
   it('stale: neutral, Last confirmed, every site "No live data", today a no-data cell, nothing green', () => {
@@ -142,9 +141,11 @@ describe('the banner (spec §12, D-084 items 6–8)', () => {
     expect(v.banner.kind).toBe('stale');
     expect(v.banner.title).toBe('Live status temporarily unavailable');
     expect(v.banner.lines[0]).toBe('Last confirmed Fri 25 Sep 10:00 (UTC+7)');
-    expect(v.sites.every((s) => s.state === 'no_data' && s.stateLabel === 'No live data')).toBe(true);
-    expect(v.sites.every((s) => s.days.at(-1)!.kind === 'none')).toBe(true);
-    expect(v.sites[0]!.days.at(-1)!.note).toBe('No fresh results since 10:00');
+    expect(v.windows[90].sites.every((s) => s.state === 'no_data' && s.stateLabel === 'No live data')).toBe(
+      true,
+    );
+    expect(v.windows[90].sites.every((s) => s.days.at(-1)!.kind === 'none')).toBe(true);
+    expect(v.windows[90].sites[0]!.days.at(-1)!.note).toBe('No fresh results since 10:00');
     expect(JSON.stringify(v)).not.toContain('All websites are operational');
   });
 
@@ -166,7 +167,7 @@ describe('the banner (spec §12, D-084 items 6–8)', () => {
       'Bangkok Airways – Taiwan is not affected.',
       'Last checked Fri 25 Sep 10:06 (UTC+7)',
     ]);
-    expect(v.sites[1]!.stateLabel).toBe('Planned maintenance');
+    expect(v.windows[90].sites[1]!.stateLabel).toBe('Planned maintenance');
   });
 });
 
@@ -180,7 +181,7 @@ describe('history: the day bars and past incidents (D-073 rules, D-084 item 9)',
     }),
   ];
   const v = buildStatusPage(input({ incidents: past }));
-  const tw = v.sites[0]!;
+  const tw = v.windows[90].sites[0]!;
   const cell = (d: string) => tw.days.find((x) => x.date === d)!;
 
   it('an outage day, worded with its minutes and the generic title', () => {
@@ -214,11 +215,11 @@ describe('history: the day bars and past incidents (D-073 rules, D-084 item 9)',
   });
 
   it('past incidents, newest first, generic words, nothing internal', () => {
-    expect(v.events.map((e) => [e.kindLabel, e.when, e.title])).toEqual([
+    expect(v.windows[90].events.map((e) => [e.kindLabel, e.when, e.title])).toEqual([
       ['Degraded', '14 Sep 10:20 · 6 min', 'Slower loading in one region'],
       ['Outage', '2 Sep 03:40 · 11 min', 'Website unreachable'],
     ]);
-    expect(v.events[1]!.status).toBe('Resolved');
+    expect(v.windows[90].events[1]!.status).toBe('Resolved');
   });
 
   it('the page data carries no incident number, root cause, tier or row id', () => {
@@ -230,7 +231,7 @@ describe('history: the day bars and past incidents (D-073 rules, D-084 item 9)',
 
   it('counts the days with events', () => {
     expect(tw.eventDays).toBe(2);
-    expect(v.sheet[tw.key]!.withEvents).toBe('With events (2)');
+    expect(v.windows[90].sheet[tw.key]!.withEvents).toBe('With events (2)');
   });
 });
 
@@ -245,7 +246,7 @@ describe('maintenance in the history', () => {
         ]),
       }),
     );
-    expect(v.events).toEqual([
+    expect(v.windows[90].events).toEqual([
       expect.objectContaining({
         kind: 'maintenance',
         sites: 'Bangkok Airways – Taiwan and Bangkok Airways – China',
@@ -254,7 +255,7 @@ describe('maintenance in the history', () => {
         title: 'Planned work',
       }),
     ]);
-    const day = v.sites[0]!.days.find((d) => d.date === 'Wed 12 Aug')!;
+    const day = v.windows[90].sites[0]!.days.find((d) => d.date === 'Wed 12 Aug')!;
     expect(day.maintenance).toBe(true);
     expect(day.note).toBe('Planned maintenance 22:00–00:00 · not counted in uptime');
   });
@@ -268,23 +269,35 @@ describe('Thai (D-084 item 10)', () => {
       'ตรวจสอบล่าสุด ศ. 25 ก.ย. 10:06 น. (UTC+7) · ตรวจทุก 1 นาทีจากกรุงเทพฯ สิงคโปร์ และโตเกียว',
     );
     expect(v.labels.footer).toBe('เวลาทั้งหมดเป็นเวลาประเทศไทย (UTC+7)');
-    expect(v.sites[0]!.stateLabel).toBe('ใช้งานได้ปกติ');
+    expect(v.windows[90].sites[0]!.stateLabel).toBe('ใช้งานได้ปกติ');
+  });
+});
+
+describe('both windows (D-084 item 10: desktop opens on 90 days, the phone on 30)', () => {
+  it('30 days has 30 cells and its own words', () => {
+    const v = buildStatusPage(input());
+    expect(v.windows[30].sites[0]!.days).toHaveLength(30);
+    expect(v.windows[90].sites[0]!.days).toHaveLength(90);
+    expect(v.windows[30].availability).toBe('Availability, last 30 days');
+    expect(v.windows[90].daysAgo).toBe('90 days ago');
+  });
+
+  it('an event older than 30 days is only in the 90-day list', () => {
+    const v = buildStatusPage(
+      input({ incidents: [incident(TW, 'down', 'hard_fail', '2026-08-01T03:40:00', '2026-08-01T03:51:00')] }),
+    );
+    expect(v.windows[90].events).toHaveLength(1);
+    expect(v.windows[30].events).toHaveLength(0);
   });
 });
 
 describe('statusParams', () => {
   it.each([
-    [{}, { days: 90, lang: 'th' }],
-    [
-      { days: '30', lang: 'en' },
-      { days: 30, lang: 'en' },
-    ],
-    [
-      { days: '7', lang: 'fr' },
-      { days: 90, lang: 'th' },
-    ],
-    [{ days: ['30', '90'] }, { days: 30, lang: 'th' }],
-  ] as const)('%j → %j', (p, out) => {
-    expect(statusParams(p, { days: 90, lang: 'th' })).toEqual(out);
+    [{}, 'th'],
+    [{ lang: 'en' }, 'en'],
+    [{ lang: 'fr' }, 'th'],
+    [{ lang: ['en', 'th'] }, 'en'],
+  ] as const)('%j → %s', (p, out) => {
+    expect(statusParams(p, 'th')).toBe(out);
   });
 });
