@@ -161,6 +161,8 @@ export interface OrgClient {
   delivery: ReportDelivery | null;
   /** Its report contacts (Admins read them). */
   contacts: readonly string[];
+  /** Its public status page address (S21, D-084); null = not set up, undefined = the column isn't there yet. */
+  statusSlug?: string | null;
 }
 
 export type ReportBadge = 'auto' | 'am' | 'internal';
@@ -182,14 +184,53 @@ export interface ClientRow {
   /** null until the setting exists (the column shows nothing and Edit waits). */
   report: ReportBadge | null;
   contactsLine: string;
+  /** The Status page column (S21, D-084); null until `migrate-production` adds it. */
+  statusPage: StatusPageCell | null;
   /** What the Edit dialog starts from; null for an internal client (it gets no report). */
   edit: { delivery: ReportDelivery; language: 'en' | 'th'; contacts: readonly string[] } | null;
+}
+
+/** A client's public status page (S21, D-084 item 4): internal clients never have one. */
+export type StatusPageCell =
+  { kind: 'internal' } | { kind: 'none' } | { kind: 'set'; slug: string; path: string };
+
+export const STATUS_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** An address to start from: the client's name in lower-case ASCII words ("Acme Shop" → "acme-shop"). */
+export function suggestSlug(name: string, random: () => string = randomSuffix): string {
+  // A random ending makes the address hard to guess, so the link is the access (Tao, 11 Dec, D-084 item 4):
+  // a guessed client name alone never reveals that it is a DxT client, nor its outage history.
+  const base = name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 33)
+    .replace(/-+$/g, '');
+  return `${base.length >= 2 ? base : 'status'}-${random()}`;
+}
+
+const SUFFIX_CHARS = 'abcdefghijkmnpqrstuvwxyz23456789';
+
+/** Six letters and digits (no 0 / o / 1 / l): about a billion endings, far past 60 guesses a minute. */
+export function randomSuffix(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return [...bytes].map((b) => SUFFIX_CHARS[b % SUFFIX_CHARS.length]).join('');
+}
+
+/** The one wording of the address rule: the form, the action and a refusal from the SQL (bad_slug). */
+export const SLUG_RULE_WORDS = 'Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.';
+
+/** Why an address can't be used, or null (the SQL checks the same, D-084). */
+export function slugProblem(slug: string): string | null {
+  if (slug.length < 3 || slug.length > 40 || !STATUS_SLUG.test(slug)) return SLUG_RULE_WORDS;
+  return null;
 }
 
 const contactsLine = (n: number) =>
   n === 0 ? 'No report contacts' : n === 1 ? '1 report contact' : `${n} report contacts`;
 
-/** The Clients table (board, minus Status page until S21; D-069; Monthly report S20b, D-083). */
+/** The Clients table (board, D-069; Monthly report S20b, D-083; Status page S21, D-084). */
 export function clientRows(clients: readonly OrgClient[]): ClientRow[] {
   return [...clients]
     .sort((a, b) => Number(a.internal) - Number(b.internal) || a.name.localeCompare(b.name))
@@ -205,6 +246,14 @@ export function clientRows(clients: readonly OrgClient[]): ClientRow[] {
       am: c.internal ? '—' : (c.amName ?? 'No AM'),
       language: c.internal ? '—' : c.language.toUpperCase(),
       report: c.internal ? 'internal' : c.delivery,
+      statusPage:
+        c.statusSlug === undefined
+          ? null
+          : c.internal
+            ? { kind: 'internal' }
+            : c.statusSlug
+              ? { kind: 'set', slug: c.statusSlug, path: `/status/${c.statusSlug}` }
+              : { kind: 'none' },
       contactsLine: c.internal || !c.delivery ? '' : contactsLine(c.contacts.length),
       edit:
         c.internal || !c.delivery

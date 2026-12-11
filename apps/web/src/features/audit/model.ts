@@ -381,6 +381,7 @@ const KEY_WORDS: Record<string, string> = {
   primary_owner_id: 'owner',
   backup_owner_id: 'backup',
   am_user_id: 'AM',
+  status_slug: 'status page', // S21, D-084
   approved_by: 'approved by',
   ended_by: 'ended by',
   user: 'person',

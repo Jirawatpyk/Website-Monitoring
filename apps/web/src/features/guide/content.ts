@@ -1,4 +1,4 @@
-import { CLIENT_UPDATE_MIN } from '@dxt/engine';
+import { CLIENT_UPDATE_MIN, staleAfterMs } from '@dxt/engine';
 import {
   TIER_CONFIG,
   formatDay,
@@ -11,6 +11,12 @@ import {
   type SiteStatus,
 } from '@dxt/shared';
 import { GUIDE_ROLES, type GuideLayout, type TopicLike } from './model';
+
+/** The status page's stale limit as words: "5 min", "5 min 45 s" (S21, D-084 item 6). */
+const staleWords = (tier: 1 | 2 | 3) => {
+  const sec = staleAfterMs(tier) / 1000;
+  return sec % 60 ? `${Math.floor(sec / 60)} min ${sec % 60} s` : `${sec / 60} min`;
+};
 
 /**
  * The User guide's topics (boards Guide, MGuide; spec §18), written from the decisions rather than
@@ -868,9 +874,9 @@ function drafts(f: GuideFacts): Draft[] {
     title: 'Reports & client status page',
     summary: 'Uptime reports, the daily digest, the weekly summary and how uptime is counted',
     keywords:
-      'report reports pdf monthly digest weekly summary uptime target status page client outage degraded root cause send resend contacts am note automatic',
+      'report reports pdf monthly digest weekly summary uptime target status page public link slug address client outage degraded planned maintenance stale root cause send resend contacts am note automatic',
     roles: ['Stakeholder', 'Admin'],
-    lede: 'The monthly client reports and how they reach the client, what the daily digest and the weekly summary tell you, and how uptime is counted. The client status page isn’t in DxT Monitor yet.',
+    lede: 'The monthly client reports and how they reach the client, the client status page, what the daily digest and the weekly summary tell you, and how uptime is counted.',
     blocks: [
       {
         kind: 'bullets',
@@ -898,6 +904,18 @@ function drafts(f: GuideFacts): Draft[] {
           B(
             'A sent report doesn’t change:',
             'if its figures move later (a false alarm marked), the page says so and the client keeps the copy they got.',
+          ),
+          B(
+            'Client status page:',
+            'a public page per client, at /status/ and the address an Admin sets on Settings › Organisation › Clients. No client has one until it is set up; internal clients never do. Anyone with the link can open it, in English or Thai.',
+          ),
+          B(
+            'What the status page shows:',
+            'each site now — Operational, Degraded, Outage or Planned maintenance — and bars for the last 30 or 90 days with the uptime, counted as the monthly report counts. SSL, domain, keyword, redirect and blocked-check PROBLEMs stay internal, so the page stays green through them. Past incidents use plain words; no incident number, root cause, note or name is ever shown.',
+          ),
+          B(
+            'When checks stop:',
+            `if a site’s last check is older than ${([1, 2, 3] as const).map((t) => `${staleWords(t)} (Tier ${t})`).join(', ')}, or the monitor itself is down, the page says “Live status temporarily unavailable” with the last confirmed time, and shows nothing green. An open page refreshes every minute.`,
           ),
           B(
             'Scheduled reports:',

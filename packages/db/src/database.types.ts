@@ -235,14 +235,14 @@ isOneToOne: false
                   ]
                 },"clients": {
                   Row: {
-                    "am_user_id": string | null,"created_at": string,"id": string,"is_internal": boolean,"language": string,"name": string,"report_auto_since": string | null,"report_delivery": string,"updated_at": string
+                    "am_user_id": string | null,"created_at": string,"id": string,"is_internal": boolean,"language": string,"name": string,"report_auto_since": string | null,"report_delivery": string,"status_slug": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "am_user_id"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name": string,"report_auto_since"?: string | null,"report_delivery"?: string,"updated_at"?: string
+                    "am_user_id"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name": string,"report_auto_since"?: string | null,"report_delivery"?: string,"status_slug"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "am_user_id"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name"?: string,"report_auto_since"?: string | null,"report_delivery"?: string,"updated_at"?: string
+                    "am_user_id"?: string | null,"created_at"?: string,"id"?: string,"is_internal"?: boolean,"language"?: string,"name"?: string,"report_auto_since"?: string | null,"report_delivery"?: string,"status_slug"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1031,6 +1031,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"status_page_hits": {
+                  Row: {
+                    "hits": number,"key": string,"window_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "hits"?: number,"key": string,"window_start": string
+                  }
+                  Update: {
+                    "hits"?: number,"key"?: string,"window_start"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"system_alerts": {
                   Row: {
                     "cleared_at": string | null,"context": NonNullable<Json>,"created_at": string,"id": string,"kind": string,"opened_at": string,"updated_at": string
@@ -1595,6 +1609,9 @@ isOneToOne: false
 "set_client_report_settings":
 { Args: { "p_client_id": string,"p_delivery": string,"p_emails": (string)[],"p_language": string,"p_note": string }; Returns: undefined
                            },
+"set_client_status_page":
+{ Args: { "p_client_id": string,"p_slug": string }; Returns: string
+                           },
 "set_management":
 { Args: { "p_note": string,"p_on": boolean,"p_user_id": string }; Returns: undefined
                            },
@@ -1636,6 +1653,17 @@ isOneToOne: false
                            },
 "site_stopped_spans":
 { Args: { "p_from": string,"p_to": string }; Returns: {
+              "site_id": string,"started_at": string,"stopped_at": string
+            }[]
+                           },
+"status_page_client":
+{ Args: { "p_slug": string }; Returns: Json
+                           },
+"status_page_hit":
+{ Args: { "p_key": string }; Returns: number
+                           },
+"status_page_stopped_spans":
+{ Args: { "p_from": string,"p_site_ids": (string)[],"p_to": string }; Returns: {
               "site_id": string,"started_at": string,"stopped_at": string
             }[]
                            },

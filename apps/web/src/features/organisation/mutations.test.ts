@@ -8,6 +8,7 @@ import {
   renameHoliday,
   saveHours,
   setReportSettings,
+  setStatusPage,
   setWeekly,
   type OrganisationDeps,
 } from './mutations';
@@ -99,6 +100,54 @@ describe('setReportSettings (S20b, D-083)', () => {
   ])('words a refusal %#', async (error, message) => {
     const { deps } = db(error);
     expect(await setReportSettings(input, deps)).toEqual({ ok: false, message });
+  });
+});
+
+describe('setStatusPage (S21, D-084)', () => {
+  it('sends the address trimmed and lower-cased', async () => {
+    const { deps, rpc } = db();
+    expect(await setStatusPage({ clientId: UID, slug: ' Acme-Shop ' }, deps)).toEqual({ ok: true });
+    expect(rpc).toHaveBeenCalledWith('set_client_status_page', { p_client_id: UID, p_slug: 'acme-shop' });
+  });
+
+  it('an empty address takes the page down', async () => {
+    const { deps, rpc } = db();
+    expect(await setStatusPage({ clientId: UID, slug: '' }, deps)).toEqual({ ok: true });
+    expect(rpc).toHaveBeenCalledWith('set_client_status_page', { p_client_id: UID, p_slug: '' });
+  });
+
+  it.each(['ab', 'acme--shop', 'acme shop', 'x'.repeat(41)])(
+    'refuses %s before the database',
+    async (slug) => {
+      const { deps, rpc } = db();
+      expect(await setStatusPage({ clientId: UID, slug }, deps)).toEqual({
+        ok: false,
+        message: 'Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.',
+      });
+      expect(rpc).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [{ code: '42501', message: 'x' }, 'Only an Admin can set up a client status page.'],
+    [{ code: 'P0002', message: 'x' }, 'That client no longer exists — reload the page.'],
+    [
+      { code: '23505', hint: 'slug_taken', message: 'Another client already uses that address' },
+      'Another client already uses that address.',
+    ],
+    [
+      { code: '22023', hint: 'internal_client', message: 'Internal clients get no status page' },
+      'Internal clients get no status page.',
+    ],
+    [
+      { code: '22023', hint: 'bad_slug', message: 'Use … like an-example' },
+      'Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.',
+    ],
+    [{ code: 'PGRST202', message: 'x' }, 'Status pages can’t be set up for a minute — try again shortly.'],
+    [{ code: '08006', message: 'x' }, 'Couldn’t save. Check your connection and try again.'],
+  ])('words a refusal %#', async (error, message) => {
+    const { deps } = db(error);
+    expect(await setStatusPage({ clientId: UID, slug: 'acme' }, deps)).toEqual({ ok: false, message });
   });
 });
 

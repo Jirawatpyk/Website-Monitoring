@@ -6,6 +6,8 @@ import {
   deliveryEffect,
   gigabytes,
   parseContacts,
+  slugProblem,
+  suggestSlug,
   hoursDiff,
   hoursError,
   hoursText,
@@ -181,6 +183,7 @@ describe('clients', () => {
       language: 'EN',
       report: 'am',
       contactsLine: 'No report contacts',
+      statusPage: null,
       edit: { delivery: 'am', language: 'en', contacts: [] },
     });
     expect(rows[1]!.sitesLine).toBe('1 site');
@@ -195,6 +198,48 @@ describe('clients', () => {
     expect(rows[1]).toMatchObject({ report: 'auto', contactsLine: '1 report contact' });
     // Until migrate-production adds the setting: no badge and no Edit.
     expect(rows[2]).toMatchObject({ report: null, contactsLine: '', edit: null });
+  });
+
+  it('the Status page column: not set up, the address, internal — none (S21, D-084)', () => {
+    const base = { amName: null, language: 'en' as const, sites: [], delivery: 'am' as const, contacts: [] };
+    const rows = clientRows([
+      { ...base, id: 'a', name: 'A', internal: false, statusSlug: null },
+      { ...base, id: 'b', name: 'B', internal: false, statusSlug: 'bee-co' },
+      { ...base, id: 'i', name: 'Internal', internal: true, statusSlug: null },
+      { ...base, id: 'o', name: 'Old db', internal: false },
+    ]);
+    expect(rows.map((r) => r.statusPage)).toEqual([
+      { kind: 'none' },
+      { kind: 'set', slug: 'bee-co', path: '/status/bee-co' },
+      null,
+      { kind: 'internal' },
+    ]);
+  });
+
+  it.each([
+    ['Bangkok Airways', 'bangkok-airways'],
+    ['ENEOS  (Thailand) Co., Ltd.', 'eneos-thailand-co-ltd'],
+    ['บางกอกแอร์เวย์ส', 'status-k7x2pq'],
+    ['A', 'status-k7x2pq'],
+  ])('suggests an address from %s, with a random ending (D-084 item 4)', (name, slug) => {
+    expect(suggestSlug(name, () => 'k7x2pq')).toBe(slug === 'status-k7x2pq' ? slug : `${slug}-k7x2pq`);
+  });
+
+  it('the random ending is six of the unambiguous letters and digits, and passes the slug rule', () => {
+    const s = suggestSlug('Bangkok Airways');
+    expect(s).toMatch(/^bangkok-airways-[a-km-np-z2-9]{6}$/);
+    expect(slugProblem(s)).toBeNull();
+    expect(suggestSlug('x'.repeat(60)).length).toBeLessThanOrEqual(40);
+  });
+
+  it.each([
+    ['acme', null],
+    ['ac', 'Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.'],
+    ['acme--shop', 'Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.'],
+    ['-acme', 'Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.'],
+    ['Acme', 'Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.'],
+  ])('checks the address %s', (slug, problem) => {
+    expect(slugProblem(slug)).toBe(problem);
   });
 
   it('reads the contacts box one address per line, trimmed, lower-cased, once each (D-083)', () => {

@@ -1,0 +1,143 @@
+/*
+ * The public status page's day bars (S21, boards StatusPage / MStatusPage, D-084 item 9). One set of
+ * rules for the bars, the legend swatches and the popover swatch. AURA tokens only: the outage cell is
+ * red-600 with a white ×, as the PDF (D-073 item 15); maintenance is the cap on top of the bar in --aura-fg-secondary, 5 px from lg, as the board and the PDF
+ * (spec-checker: it was zinc-900, which doesn't follow the theme).
+ */
+.dxt-day {
+  --dxt-day-cap: var(--spacing);
+  display: block;
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  border-radius: calc(var(--spacing) * 0.5);
+  background: var(--aura-lime-500);
+  print-color-adjust: exact;
+}
+.dxt-day[data-k='degraded'] {
+  background:
+    repeating-linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--aura-zinc-900) 30%, transparent) 0 1.5px,
+      transparent 1.5px 4px
+    ),
+    var(--aura-amber-500);
+}
+.dxt-day[data-k='outage'] {
+  background: var(--aura-red-600);
+}
+.dxt-day[data-k='outage'][data-x='1']::after {
+  content: '×';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--aura-zinc-0);
+  font-size: calc(var(--spacing) * 2.75);
+  font-weight: 600;
+  line-height: 1;
+}
+.dxt-day[data-k='none'] {
+  background: repeating-linear-gradient(135deg, var(--aura-border-control) 0 1.5px, transparent 1.5px 4px);
+  box-shadow: inset 0 0 0 1px var(--aura-border-default);
+}
+.dxt-day[data-m='1'] {
+  box-shadow: inset 0 var(--dxt-day-cap) 0 0 var(--aura-fg-secondary);
+}
+.dxt-day[data-k='none'][data-m='1'] {
+  box-shadow:
+    inset 0 var(--dxt-day-cap) 0 0 var(--aura-fg-secondary),
+    inset 0 0 0 1px var(--aura-border-default);
+}
+
+/* Heights: an outage stands tallest, then degraded, then a normal day (desktop 40 / 32 / 24, phone 32 / 26 / 20). */
+.dxt-bars {
+  --dxt-h-out: calc(var(--spacing) * 8);
+  --dxt-h-deg: calc(var(--spacing) * 6.5);
+  --dxt-h-ok: calc(var(--spacing) * 5);
+}
+/* desktop bars only from lg; below it the phone strip, whose rows are 32 px (spec-checker: 820 overflowed) */
+@media (min-width: 1024px) {
+  .dxt-bars {
+    --dxt-h-out: calc(var(--spacing) * 10);
+    --dxt-h-deg: calc(var(--spacing) * 8);
+    --dxt-h-ok: calc(var(--spacing) * 6);
+  }
+}
+.dxt-bars .dxt-day {
+  height: var(--dxt-h-ok);
+}
+.dxt-bars .dxt-day[data-k='degraded'] {
+  height: var(--dxt-h-deg);
+}
+.dxt-bars .dxt-day[data-k='outage'] {
+  height: var(--dxt-h-out);
+}
+
+.dxt-day-btn {
+  all: unset;
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  cursor: pointer;
+  border-radius: var(--aura-radius-sm);
+}
+.dxt-day-btn:focus-visible {
+  outline: 2px solid var(--aura-fg-accent);
+  outline-offset: 2px;
+}
+.dxt-day-btn[aria-expanded='true'] .dxt-day {
+  outline: 2px solid var(--aura-fg-primary);
+  outline-offset: 1px;
+}
+.dxt-day-btn:hover .dxt-day {
+  filter: brightness(0.92);
+}
+
+.dxt-sw {
+  width: calc(var(--spacing) * 1.5);
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.dxt-strip {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(var(--spacing) * 11);
+  padding: calc(var(--spacing) * 1.5) 0 calc(var(--spacing) * 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing);
+  cursor: pointer;
+  border-radius: var(--aura-radius-sm);
+}
+.dxt-strip:focus-visible {
+  outline: 2px solid var(--aura-fg-accent);
+  outline-offset: 3px;
+}
+.dxt-strip:hover .dxt-day {
+  filter: brightness(0.94);
+}
+.dxt-strip:active .dxt-day {
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dxt-day-btn .dxt-day,
+  .dxt-strip .dxt-day {
+    transition: filter 120ms ease;
+  }
+}
+
+@media (min-width: 1024px) {
+  .dxt-sw {
+    width: calc(var(--spacing) * 2);
+  }
+  /* the bars, the legend and the popover swatches alike, as the board's --day-cap */
+  .dxt-day {
+    --dxt-day-cap: calc(var(--spacing) * 1.25);
+  }
+}

@@ -139,11 +139,30 @@ export async function loadReportSettings(
   );
 }
 
+/**
+ * Each client's status page address (S21, D-084). Null before `migrate-production` adds the column
+ * (the deploy runs first): the column then shows nothing and set-up waits.
+ */
+export async function loadStatusSlugs(
+  db: Pick<ServerClient, 'from'>,
+): Promise<Map<string, string | null> | null> {
+  const { data, error } = await db
+    .from('clients')
+    .select('id, status_slug')
+    .overrideTypes<{ id: string; status_slug: string | null }[], { merge: false }>();
+  if (error) {
+    if (error.code !== '42703')
+      console.error(JSON.stringify({ event: 'status_slugs_unreadable', code: error.code }));
+    return null;
+  }
+  return new Map(data.map((c) => [c.id, c.status_slug]));
+}
+
 const hhmm = (t: string) => minutesToClock(timeToMinutes(t));
 
 /** The Organisation page for an Admin (RLS as the user: staff read; the storage RPC is Admin-only). */
 export async function loadOrganisation(db: ServerClient, now = new Date()): Promise<OrganisationData> {
-  const [settings, sites, clients, storage, holidays, phrases, weekly, reports] = await Promise.all([
+  const [settings, sites, clients, storage, holidays, phrases, weekly, reports, slugs] = await Promise.all([
     db.from('organisation_settings').select('response_start, response_end, response_days').single(),
     db.from('sites').select('name, tier, client_id').eq('is_active', true).order('name'),
     db
@@ -155,6 +174,7 @@ export async function loadOrganisation(db: ServerClient, now = new Date()): Prom
     loadPhrases(db),
     loadWeeklyRecipients(db),
     loadReportSettings(db),
+    loadStatusSlugs(db),
   ]);
   if (settings.error) throw new Error(`organisation_settings: ${settings.error.message}`);
   if (sites.error) throw new Error(`sites: ${sites.error.message}`);
@@ -187,6 +207,7 @@ export async function loadOrganisation(db: ServerClient, now = new Date()): Prom
       id: c.id,
       delivery: reports?.get(c.id)?.delivery ?? null,
       contacts: reports?.get(c.id)?.contacts ?? [],
+      statusSlug: slugs ? (slugs.get(c.id) ?? null) : undefined,
       name: c.name,
       internal: c.is_internal,
       amName: c.am?.display_name ?? null,

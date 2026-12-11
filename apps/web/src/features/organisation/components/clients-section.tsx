@@ -19,6 +19,7 @@ import { FOCUS_TARGET } from '@/components/focus-target';
 import { monthLabel, reportMonths } from '@/features/reports';
 import { SECTION_HEADING } from '@/features/settings';
 import { setReportSettings } from '../actions';
+import { StatusPageDialog } from './status-page-dialog';
 import {
   deliveryEffect,
   MAX_REPORT_CONTACTS,
@@ -45,7 +46,7 @@ export function ReportBadgeOf({ report }: { report: ReportBadge }) {
 }
 
 /**
- * Clients (board Organisation): AM, Monthly report and language. From md an Admin edits a client's
+ * Clients (board Organisation): AM, Monthly report, Status page (S21, D-084) and language. From md an Admin edits a client's
  * report delivery, language and contacts (S20b, D-083 — no board draws the dialog; built from the
  * section dialogs). View only below md, as the rest of the page.
  */
@@ -55,6 +56,8 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
   const [isOpen, setIsOpen] = useState(false);
   const [opened, setOpened] = useState(0);
   const [done, setDone] = useState<{ text: string; n: number } | null>(null);
+  const [pageOf, setPageOf] = useState<ClientRow | null>(null);
+  const [pageOpen, setPageOpen] = useState(false);
   const statusRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (done) statusRef.current?.focus();
@@ -78,6 +81,8 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
       label: 'Sites',
       width: 64,
       align: 'end',
+      // the client's line lists them; below xl the Status page column needs the room (S21)
+      hideBelow: 'xl',
       render: (r) => <span className="tabular-nums">{r.count}</span>,
     },
     { key: 'am', label: 'AM', width: 110, render: (r) => r.am },
@@ -94,9 +99,29 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
         ) : null,
     },
     {
+      key: 'status',
+      label: 'Status page',
+      // 190 keeps the table inside 820 px (layout-consistency: the mono address at 210 scrolled 8 px);
+      // a long address truncates, its full path is in the link's title
+      width: 190,
+      render: (r) => (
+        <StatusPageCellOf
+          row={r}
+          onEdit={() => {
+            setDone(null);
+            setOpened((n) => n + 1);
+            setPageOf(r);
+            setPageOpen(true);
+          }}
+        />
+      ),
+    },
+    {
       key: 'language',
       label: 'Language',
       width: 90,
+      // also in Edit report settings; below xl the Status page column needs the room (S21)
+      hideBelow: 'xl',
       render: (r) => <span className="text-fg-secondary">{r.language}</span>,
     },
     {
@@ -135,7 +160,7 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
             <span className="hidden md:inline">Clients</span>
           </h2>
           <span className="text-sm text-fg-secondary">
-            Who gets a monthly report, how it goes out, and in which language.
+            Who gets a monthly report and a status page, and in which language.
           </span>
         </div>
         <div className="hidden items-center gap-2.5 md:flex">
@@ -174,11 +199,28 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
                   <ReportBadgeOf report={r.report} />
                 </span>
               )}
+              {r.statusPage?.kind === 'set' && (
+                <span className="truncate text-xs text-fg-secondary">{`Status page ${r.statusPage.path}`}</span>
+              )}
             </span>
             <span className="shrink-0 text-sm text-fg-secondary">{r.language}</span>
           </li>
         ))}
       </ul>
+
+      {pageOf && (
+        <StatusPageDialog
+          key={`page-${opened}`}
+          open={pageOpen}
+          row={pageOf}
+          onClose={() => setPageOpen(false)}
+          onDone={(text) => {
+            setPageOpen(false);
+            setDone((d) => ({ text, n: (d?.n ?? 0) + 1 }));
+            router.refresh();
+          }}
+        />
+      )}
 
       {editing?.edit && (
         <ReportSettingsDialog
@@ -196,6 +238,40 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
         />
       )}
     </section>
+  );
+}
+
+/** The Status page column (S21, D-084): "Not set up", the address, or "Internal — none"; an Admin's pencil. */
+function StatusPageCellOf({ row, onEdit }: { row: ClientRow; onEdit: () => void }) {
+  const cell = row.statusPage;
+  if (!cell) return null;
+  if (cell.kind === 'internal')
+    return <span className="font-mono text-xs text-fg-secondary">Internal — none</span>;
+  return (
+    <span className="flex min-w-0 items-center justify-between gap-2">
+      {cell.kind === 'set' ? (
+        <a
+          href={cell.path}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={cell.path}
+          title={cell.path}
+          // a 44 px tap target below lg (layout-consistency at 820), a plain line from lg
+          className="block truncate font-mono text-xs leading-11 lg:leading-normal"
+        >
+          {cell.slug}
+        </a>
+      ) : (
+        <span className="font-mono text-xs text-fg-secondary">Not set up</span>
+      )}
+      <IconButton
+        icon={<IconPencil />}
+        label={`${cell.kind === 'set' ? 'Change' : 'Set up'} the status page for ${row.name}`}
+        size="sm"
+        touchHeight
+        onClick={onEdit}
+      />
+    </span>
   );
 }
 

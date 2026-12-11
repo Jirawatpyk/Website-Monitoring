@@ -1,7 +1,7 @@
 import { FORBIDDEN_GROUP_IDS, HOLIDAY_KINDS } from '@dxt/shared';
 import { z } from 'zod';
 import { HOLIDAY_NAME_MAX } from './holidays';
-import { DAY_SET_LABELS, MAX_REPORT_CONTACTS, TIME_OPTIONS, type DaySet } from './model';
+import { DAY_SET_LABELS, MAX_REPORT_CONTACTS, SLUG_RULE_WORDS, TIME_OPTIONS, type DaySet } from './model';
 
 const time = z.string().refine((t) => TIME_OPTIONS.includes(t), 'Pick a time between 06:00 and 22:00');
 
@@ -78,3 +78,17 @@ export const setReportSettingsSchema = z
     path: ['emails'],
   });
 export type SetReportSettingsInput = z.input<typeof setReportSettingsSchema>;
+
+// ── Client status page (S21, D-084) ─────────────────────────────────────────
+/** An empty slug takes the page down. */
+export const setStatusPageSchema = z.object({
+  clientId: z.uuid(),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .refine((s) => s === '' || (s.length >= 3 && s.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s)), {
+      message: SLUG_RULE_WORDS,
+    }),
+});
+export type SetStatusPageInput = z.input<typeof setStatusPageSchema>;

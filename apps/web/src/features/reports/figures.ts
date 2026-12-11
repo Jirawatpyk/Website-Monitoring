@@ -6,6 +6,7 @@ import {
   episodesFromTimeline,
   siteMonth,
   type CauseChange,
+  type ReportSiteInput,
   type Span,
 } from '@dxt/engine';
 import { TRIGGERS, weightedMedian, type Severity, type Tier, type Trigger } from '@dxt/shared';
@@ -158,10 +159,46 @@ export function causesOf(inc: FigureIncident): [CauseChange, ...CauseChange[]] {
 }
 
 /** The cause a degraded line is worded by: the latest client-visible one (D-073 item 3). */
-function visibleTrigger(causes: readonly CauseChange[], kind: 'outage' | 'degraded'): Trigger {
+export function visibleTrigger(causes: readonly CauseChange[], kind: 'outage' | 'degraded'): Trigger {
   if (kind === 'outage') return 'hard_fail';
   const seen = causes.filter((c) => clientKindOf(c.trigger, false));
   return (seen.at(-1) ?? causes[0]!).trigger;
+}
+
+/**
+ * One site's rows as the engine's `siteMonth` takes them: its drops, causes, maintenance and stopped
+ * stretches. Shared by the report and the public status page (S21, D-084 item 9), so both count alike.
+ */
+export function reportSiteInput(
+  site: FigureSite,
+  incidents: readonly FigureIncident[],
+  maintenance: ReadonlyMap<string, readonly Span[]>,
+  stopped: ReadonlyMap<string, readonly Span[]>,
+  causesByNumber: ReadonlyMap<number, [CauseChange, ...CauseChange[]]>,
+): ReportSiteInput {
+  return {
+    name: site.name,
+    tier: site.tier,
+    monitoringStartedAt: site.monitoringStartedAt,
+    maintenance: maintenance.get(site.id) ?? [],
+    stopped: stopped.get(site.id) ?? [],
+    incidents: incidents
+      .filter((i) => i.siteId === site.id)
+      .map((i) => ({
+        number: i.number,
+        episodes: episodesOf(i),
+        causes: causesByNumber.get(i.number) ?? causesOf(i),
+        rootCauseCategory: i.rootCauseCategory,
+      })),
+  };
+}
+
+/** An incident's drops from its timeline (a resolve ends an open drop). */
+export function episodesOf(i: FigureIncident) {
+  return episodesFromTimeline(
+    { started_at: i.startedAt, severity: i.severity, resolved_at: i.resolvedAt },
+    i.events.map((e) => ({ type: e.type, at: e.at, payload: e.payload as never })),
+  );
 }
 
 /** A client's month (D-073): the engine's figures plus the response medians (item 10). */
@@ -174,24 +211,7 @@ export function buildFigures(input: FigureInputs): ReportFigures {
     .sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name))
     .map((s) => {
       const report = siteMonth(
-        {
-          name: s.name,
-          tier: s.tier,
-          monitoringStartedAt: s.monitoringStartedAt,
-          maintenance: input.maintenance.get(s.id) ?? [],
-          stopped: input.stopped.get(s.id) ?? [],
-          incidents: input.incidents
-            .filter((i) => i.siteId === s.id)
-            .map((i) => ({
-              number: i.number,
-              episodes: episodesFromTimeline(
-                { started_at: i.startedAt, severity: i.severity, resolved_at: i.resolvedAt },
-                i.events.map((e) => ({ type: e.type, at: e.at, payload: e.payload as never })),
-              ),
-              causes: causesByNumber.get(i.number)!,
-              rootCauseCategory: i.rootCauseCategory,
-            })),
-        },
+        reportSiteInput(s, input.incidents, input.maintenance, input.stopped, causesByNumber),
         month,
       );
       const days = input.response.filter((r) => r.siteId === s.id);
