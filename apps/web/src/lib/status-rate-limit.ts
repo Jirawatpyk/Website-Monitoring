@@ -25,6 +25,22 @@ export async function ipKey(ip: string): Promise<string> {
 
 export type CountHit = (key: string) => Promise<number>;
 
+/**
+ * The 429 page (D-084 item 13). An open tab's minute refresh that hits the limit makes Next load the
+ * address in full, so the answer is a page that reloads itself when the minute is over — the tab comes
+ * back on its own (code review: a plain-text 429 left it stuck). Both languages: no client is known here.
+ */
+const LIMITED_PAGE = (retry: number) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta http-equiv="refresh" content="${retry}">
+<title>Website status</title></head>
+<body style="margin:0;font-family:system-ui,sans-serif;line-height:1.5;padding:3rem 1rem;max-width:36rem;margin-inline:auto">
+<h1 style="font-size:1.25rem;margin:0 0 .5rem">Too many requests — please try again in a minute.</h1>
+<p style="margin:0 0 1rem">This page reloads by itself.</p>
+<p lang="th" style="margin:0">มีการเรียกหน้านี้บ่อยเกินไป หน้านี้จะโหลดใหม่เองในอีกหนึ่งนาที</p>
+</body></html>
+`;
+
 /** The real counter, as the service role (server only: the proxy). */
 export const countHit: CountHit = async (key) => {
   const db = createServiceClient(
@@ -60,15 +76,12 @@ export async function statusRateLimit(
   }
   if (hits <= STATUS_LIMIT_PER_MINUTE) return null;
   const retry = Math.max(1, 60 - Math.floor((now % 60_000) / 1000));
-  return new NextResponse(
-    'Too many requests — please try again in a minute.\nมีการเรียกหน้านี้บ่อยเกินไป กรุณาลองใหม่ในอีกหนึ่งนาที\n',
-    {
-      status: 429,
-      headers: {
-        'content-type': 'text/plain; charset=utf-8',
-        'retry-after': String(retry),
-        'cache-control': 'no-store',
-      },
+  return new NextResponse(LIMITED_PAGE(retry), {
+    status: 429,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'retry-after': String(retry),
+      'cache-control': 'no-store',
     },
-  );
+  });
 }

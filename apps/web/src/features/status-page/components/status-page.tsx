@@ -48,7 +48,17 @@ export function StatusPage({ view }: { view: StatusPageView }) {
       setClock(Date.now());
       if (document.visibilityState === 'visible') router.refresh();
     }, REFRESH_MS);
-    return () => clearInterval(id);
+    // Back from the background: a fresh copy at once, not after the next tick (code review).
+    const back = () => {
+      if (document.visibilityState !== 'visible') return;
+      setClock(Date.now());
+      router.refresh();
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', back);
+    };
   }, [router]);
   const expired = clock - Date.parse(view.generatedAt) > EXPIRE_MS;
   const banner: BannerView = expired
@@ -204,10 +214,16 @@ function Windowed({
   const win: WindowView = expired
     ? {
         ...shown,
+        // as the server's stale state: "No live data", and today's cell no data (D-084 item 6)
         sites: shown.sites.map((s) => ({
           ...s,
           state: 'no_data' as const,
           stateLabel: view.labels.noLiveData,
+          days: s.days.map((d, i) =>
+            i === s.days.length - 1
+              ? { ...d, kind: 'none' as const, state: view.labels.legend.none, body: null }
+              : d,
+          ),
         })),
       }
     : shown;

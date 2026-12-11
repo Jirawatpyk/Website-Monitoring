@@ -351,7 +351,7 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
       }
     }
     if (mnt) {
-      const line = `${w.maintenance} ${mnt}${lang === 'th' && !mnt.endsWith('น.') ? ' น.' : ''} · ${w.dayNote.notCounted}`;
+      const line = `${w.maintenance} ${mnt} · ${w.dayNote.notCounted}`;
       note = cell.kind === 'ok' || cell.kind === 'none' ? line : `${note} · ${line}`;
       if (!body && cell.kind === 'ok') body = w.events.maintenance.title;
     }

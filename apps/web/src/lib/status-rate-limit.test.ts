@@ -27,7 +27,10 @@ describe('status page rate limit (S21, D-084 item 11)', () => {
     const r = await statusRateLimit(from('203.0.113.7'), { count: c.count, now });
     expect(r?.status).toBe(429);
     expect(r?.headers.get('retry-after')).toBe('45');
-    expect(await r?.text()).toContain('try again in a minute');
+    const html = await r!.text();
+    expect(html).toContain('try again in a minute');
+    expect(html).toContain('<meta http-equiv="refresh" content="45">');
+    expect(r?.headers.get('content-type')).toContain('text/html');
   });
 
   it('another IP is not affected', async () => {

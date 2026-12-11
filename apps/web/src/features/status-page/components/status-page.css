@@ -4,12 +4,12 @@
  * red-600 with a white ×, as the PDF (D-073 item 15); maintenance is the dark cap on top of the bar.
  */
 .dxt-day {
-  --dxt-day-cap: 5px;
+  --dxt-day-cap: calc(var(--spacing) * 1.25);
   display: block;
   position: relative;
   box-sizing: border-box;
   width: 100%;
-  border-radius: 2px;
+  border-radius: calc(var(--spacing) * 0.5);
   background: var(--aura-lime-500);
   print-color-adjust: exact;
 }
@@ -49,15 +49,15 @@
 
 /* Heights: an outage stands tallest, then degraded, then a normal day (desktop 40 / 32 / 24, phone 32 / 26 / 20). */
 .dxt-bars {
-  --dxt-h-out: 32px;
-  --dxt-h-deg: 26px;
-  --dxt-h-ok: 20px;
+  --dxt-h-out: calc(var(--spacing) * 8);
+  --dxt-h-deg: calc(var(--spacing) * 6.5);
+  --dxt-h-ok: calc(var(--spacing) * 5);
 }
 @media (min-width: 768px) {
   .dxt-bars {
-    --dxt-h-out: 40px;
-    --dxt-h-deg: 32px;
-    --dxt-h-ok: 24px;
+    --dxt-h-out: calc(var(--spacing) * 10);
+    --dxt-h-deg: calc(var(--spacing) * 8);
+    --dxt-h-ok: calc(var(--spacing) * 6);
   }
 }
 .dxt-bars .dxt-day {
@@ -77,7 +77,7 @@
   display: flex;
   align-items: flex-end;
   cursor: pointer;
-  border-radius: 3px;
+  border-radius: var(--aura-radius-sm);
 }
 .dxt-day-btn:focus-visible {
   outline: 2px solid var(--aura-fg-accent);
@@ -92,7 +92,7 @@
 }
 
 .dxt-sw {
-  width: 8px;
+  width: calc(var(--spacing) * 2);
   flex-shrink: 0;
   display: inline-block;
 }
@@ -101,13 +101,13 @@
   all: unset;
   box-sizing: border-box;
   width: 100%;
-  min-height: 44px;
-  padding: 6px 0 2px;
+  min-height: calc(var(--spacing) * 11);
+  padding: calc(var(--spacing) * 1.5) 0 calc(var(--spacing) * 0.5);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--spacing);
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--aura-radius-sm);
 }
 .dxt-strip:focus-visible {
   outline: 2px solid var(--aura-fg-accent);
