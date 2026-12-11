@@ -78,3 +78,17 @@ export const setReportSettingsSchema = z
     path: ['emails'],
   });
 export type SetReportSettingsInput = z.input<typeof setReportSettingsSchema>;
+
+// ── Client status page (S21, D-084) ─────────────────────────────────────────
+/** An empty slug takes the page down. */
+export const setStatusPageSchema = z.object({
+  clientId: z.uuid(),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .refine((s) => s === '' || (s.length >= 3 && s.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s)), {
+      message: 'Use 3–40 lower-case letters, digits and single hyphens, like bangkok-airways.',
+    }),
+});
+export type SetStatusPageInput = z.input<typeof setStatusPageSchema>;

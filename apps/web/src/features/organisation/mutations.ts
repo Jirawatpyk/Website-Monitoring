@@ -17,6 +17,8 @@ import {
   setWeeklySchema,
   type SetWeeklyInput,
   setReportSettingsSchema,
+  setStatusPageSchema,
+  type SetStatusPageInput,
   type SetReportSettingsInput,
   type AddHolidayInput,
   type RenameHolidayInput,
@@ -267,4 +269,30 @@ export async function removeHoliday(id: string, { db }: OrganisationDeps): Promi
   if (!parsed.success) return { ok: false, message: 'That holiday is gone — reload the page.' };
   const { error } = await db.rpc('remove_company_holiday', { p_id: parsed.data.id });
   return error ? holidayRefusal(error) : { ok: true };
+}
+
+// ── Client status page (S21, D-084) ─────────────────────────────────────────
+
+const STATUS_WORDS = new Set(['bad_slug', 'internal_client', 'slug_taken']);
+
+/** Sets or clears a client's status page address (Admin; the row audit writes client.update). */
+export async function setStatusPage(
+  input: SetStatusPageInput,
+  { db }: OrganisationDeps,
+): Promise<SaveHoursResult> {
+  const parsed = setStatusPageSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Check the address.' };
+  const { error } = await db.rpc('set_client_status_page', {
+    p_client_id: parsed.data.clientId,
+    p_slug: parsed.data.slug,
+  });
+  if (!error) return { ok: true };
+  if (error.code === '42501') return { ok: false, message: 'Only an Admin can set up a client status page.' };
+  if (error.code === 'P0002')
+    return { ok: false, message: 'That client no longer exists — reload the page.' };
+  if (error.hint && STATUS_WORDS.has(error.hint))
+    return { ok: false, message: `${error.message.replace(/\.$/, '')}.` };
+  if (error.code === 'PGRST202')
+    return { ok: false, message: 'Status pages can’t be set up for a minute — try again shortly.' };
+  return { ok: false, message: 'Couldn’t save. Check your connection and try again.' };
 }

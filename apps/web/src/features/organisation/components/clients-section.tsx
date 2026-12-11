@@ -19,6 +19,7 @@ import { FOCUS_TARGET } from '@/components/focus-target';
 import { monthLabel, reportMonths } from '@/features/reports';
 import { SECTION_HEADING } from '@/features/settings';
 import { setReportSettings } from '../actions';
+import { StatusPageDialog } from './status-page-dialog';
 import {
   deliveryEffect,
   MAX_REPORT_CONTACTS,
@@ -45,7 +46,7 @@ export function ReportBadgeOf({ report }: { report: ReportBadge }) {
 }
 
 /**
- * Clients (board Organisation): AM, Monthly report and language. From md an Admin edits a client's
+ * Clients (board Organisation): AM, Monthly report, Status page (S21, D-084) and language. From md an Admin edits a client's
  * report delivery, language and contacts (S20b, D-083 — no board draws the dialog; built from the
  * section dialogs). View only below md, as the rest of the page.
  */
@@ -55,6 +56,8 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
   const [isOpen, setIsOpen] = useState(false);
   const [opened, setOpened] = useState(0);
   const [done, setDone] = useState<{ text: string; n: number } | null>(null);
+  const [pageOf, setPageOf] = useState<ClientRow | null>(null);
+  const [pageOpen, setPageOpen] = useState(false);
   const statusRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (done) statusRef.current?.focus();
@@ -92,6 +95,22 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
             {r.contactsLine && <span className="text-xs text-fg-secondary">{r.contactsLine}</span>}
           </span>
         ) : null,
+    },
+    {
+      key: 'status',
+      label: 'Status page',
+      width: 190,
+      render: (r) => (
+        <StatusPageCellOf
+          row={r}
+          onEdit={() => {
+            setDone(null);
+            setOpened((n) => n + 1);
+            setPageOf(r);
+            setPageOpen(true);
+          }}
+        />
+      ),
     },
     {
       key: 'language',
@@ -174,11 +193,28 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
                   <ReportBadgeOf report={r.report} />
                 </span>
               )}
+              {r.statusPage?.kind === 'set' && (
+                <span className="truncate text-xs text-fg-secondary">{`Status page ${r.statusPage.path}`}</span>
+              )}
             </span>
             <span className="shrink-0 text-sm text-fg-secondary">{r.language}</span>
           </li>
         ))}
       </ul>
+
+      {pageOf && (
+        <StatusPageDialog
+          key={`page-${opened}`}
+          open={pageOpen}
+          row={pageOf}
+          onClose={() => setPageOpen(false)}
+          onDone={(text) => {
+            setPageOpen(false);
+            setDone((d) => ({ text, n: (d?.n ?? 0) + 1 }));
+            router.refresh();
+          }}
+        />
+      )}
 
       {editing?.edit && (
         <ReportSettingsDialog
@@ -196,6 +232,31 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
         />
       )}
     </section>
+  );
+}
+
+/** The Status page column (S21, D-084): "Not set up", the address, or "Internal — none"; an Admin's pencil. */
+function StatusPageCellOf({ row, onEdit }: { row: ClientRow; onEdit: () => void }) {
+  const cell = row.statusPage;
+  if (!cell) return null;
+  if (cell.kind === 'internal') return <span className="text-fg-secondary">Internal — none</span>;
+  return (
+    <span className="flex min-w-0 items-center justify-between gap-2">
+      {cell.kind === 'set' ? (
+        <a href={cell.path} target="_blank" rel="noreferrer" className="truncate text-sm">
+          {cell.path}
+        </a>
+      ) : (
+        <span className="text-fg-secondary">Not set up</span>
+      )}
+      <IconButton
+        icon={<IconPencil />}
+        label={`${cell.kind === 'set' ? 'Change' : 'Set up'} the status page for ${row.name}`}
+        size="sm"
+        touchHeight
+        onClick={onEdit}
+      />
+    </span>
   );
 }
 
