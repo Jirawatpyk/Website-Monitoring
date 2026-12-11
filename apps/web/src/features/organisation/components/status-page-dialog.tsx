@@ -69,16 +69,6 @@ export function StatusPageDialog({
           </>
         ) : (
           <>
-            {current && (
-              <Button
-                variant="secondary"
-                className="mr-auto"
-                onClick={() => setConfirmDown(true)}
-                disabled={pending}
-              >
-                Take down…
-              </Button>
-            )}
             <Button variant="secondary" onClick={onClose} disabled={pending}>
               Cancel
             </Button>
@@ -122,15 +112,26 @@ export function StatusPageDialog({
               <li>In the client’s language ({row.language}), with an EN / TH switch.</li>
             </ul>
             {current && (
-              <a
-                href={`/status/${current}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 self-start text-sm"
-              >
-                Open the page
-                <IconExternalLink size="sm" aria-hidden />
-              </a>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <a
+                  href={`/status/${current}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-11 items-center gap-1 text-sm"
+                >
+                  Open the page
+                  <IconExternalLink size="sm" aria-hidden />
+                </a>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  touchHeight
+                  onClick={() => setConfirmDown(true)}
+                  disabled={pending}
+                >
+                  Take down…
+                </Button>
+              </div>
             )}
           </>
         )}

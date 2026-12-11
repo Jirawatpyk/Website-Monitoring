@@ -81,6 +81,8 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
       label: 'Sites',
       width: 64,
       align: 'end',
+      // the client's line lists them; on a tablet the Status page column needs the room (S21)
+      hideBelow: 'lg',
       render: (r) => <span className="tabular-nums">{r.count}</span>,
     },
     { key: 'am', label: 'AM', width: 110, render: (r) => r.am },
@@ -116,6 +118,8 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
       key: 'language',
       label: 'Language',
       width: 90,
+      // also in Edit report settings; on a tablet the Status page column needs the room (S21)
+      hideBelow: 'lg',
       render: (r) => <span className="text-fg-secondary">{r.language}</span>,
     },
     {

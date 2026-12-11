@@ -1,25 +1,32 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type TestInfo } from '@playwright/test';
 import { ensureUser, localSupabaseEnabled, setStatusSlug, signIn } from './support/local-supabase';
 
 // S21 (D-084): the public client status page, signed out, at 1440 (desktop) and 390 (mobile). Local
-// Supabase only: the seeded Bangkok Airways gets an address for the run and loses it after.
-const SLUG = 'e2e-bangkok-airways';
+// Supabase only. The projects run side by side, so each gives its own seeded client an address for
+// the run; the global teardown takes them off, so no worker pulls a page from under another.
+const CLIENTS = {
+  desktop: { client: 'Bangkok Airways', slug: 'e2e-ba-desktop', site: 'Bangkok Airways – Taiwan' },
+  mobile: { client: 'WeCare', slug: 'e2e-wecare-mobile', site: 'WeCare Asia' },
+} as const;
+const mine = (info: TestInfo) => (info.project.name.includes('mobile') ? CLIENTS.mobile : CLIENTS.desktop);
 const BANNERS =
   /All websites are operational|Live status temporarily unavailable|Planned maintenance in progress|Outage ·|Degraded performance ·/;
 
 test.describe('client status page (local Supabase)', () => {
   test.skip(!localSupabaseEnabled, 'needs the local Supabase stack: E2E_LOCAL_SUPABASE=1');
-  test.beforeAll(() => setStatusSlug('Bangkok Airways', SLUG));
-  test.afterAll(() => setStatusSlug('Bangkok Airways', null));
+  // Set per worker (idempotent); the global teardown takes the addresses off once every worker is done.
+  // eslint-disable-next-line no-empty-pattern -- Playwright reads the fixtures from a destructured first argument
+  test.beforeAll(({}, info) => setStatusSlug(mine(info).client, mine(info).slug));
 
-  test('signed out: the banner, both sites, the bars and past incidents; no sideways scroll', async ({
+  test('signed out: the banner, the sites, the bars and past incidents; no sideways scroll', async ({
     page,
   }, info) => {
-    await page.goto(`/status/${SLUG}`);
-    await expect(page).toHaveURL(new RegExp(`/status/${SLUG}$`)); // no redirect to /login
+    const { slug, site } = mine(info);
+    // English, whatever the client's language (WeCare's is Thai: the page opens in it by default).
+    await page.goto(`/status/${slug}?lang=en`);
+    await expect(page).toHaveURL(new RegExp(`/status/${slug}\\?lang=en$`)); // no redirect to /login
     await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText(BANNERS);
-    for (const name of ['Bangkok Airways – Taiwan', 'Bangkok Airways – China'])
-      await expect(page.getByText(name, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText(site, { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Past incidents' }).filter({ visible: true })).toHaveCount(
       1,
     );
@@ -27,25 +34,25 @@ test.describe('client status page (local Supabase)', () => {
     const scroll = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(scroll).toBeLessThanOrEqual(0);
 
-    if (info.project.name === 'mobile') {
+    if (info.project.name.includes('mobile')) {
       // One button per site opens its days; every target is 44 px tall (§22.3).
-      const strip = page.getByRole('button', { name: /Bangkok Airways – Taiwan · daily availability/ });
+      const strip = page.getByRole('button', { name: new RegExp(`^${site} · daily availability`) });
       expect((await strip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await strip.click();
-      await expect(page.getByRole('dialog', { name: 'Bangkok Airways – Taiwan' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: site })).toBeVisible();
     } else {
-      const today = page.getByRole('group', {
-        name: /Bangkok Airways – Taiwan · daily availability, last 90 days/,
+      const bars = page.getByRole('group', {
+        name: new RegExp(`^${site} · daily availability, last 90 days`),
       });
-      await today.getByRole('button').last().click();
+      await bars.getByRole('button').last().click();
       await expect(page.getByRole('dialog', { name: /· details$/ })).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog', { name: /· details$/ })).toHaveCount(0);
     }
   });
 
-  test('Thai: the words switch and the address stays', async ({ page }) => {
-    await page.goto(`/status/${SLUG}?lang=th`);
+  test('Thai: the words switch and the address stays', async ({ page }, info) => {
+    await page.goto(`/status/${mine(info).slug}?lang=th`);
     await expect(page.getByText('เวลาทั้งหมดเป็นเวลาประเทศไทย (UTC+7)')).toBeVisible();
   });
 
@@ -56,13 +63,24 @@ test.describe('client status page (local Supabase)', () => {
   });
 
   test('Organisation › Clients shows the address to an Admin', async ({ page, context, baseURL }, info) => {
-    test.skip(info.project.name === 'mobile', 'the table is from md; phones show the address read-only');
+    test.skip(
+      info.project.name.includes('mobile'),
+      'the table is from md; phones show the address read-only',
+    );
+    const { client, slug } = mine(info);
     await ensureUser('tao@example.test');
     await signIn(context, baseURL!, 'tao@example.test');
     await page.goto('/settings/organisation');
-    await expect(page.getByRole('link', { name: `/status/${SLUG}` })).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Change the status page for Bangkok Airways' }),
-    ).toBeVisible();
+    await expect(page.getByRole('link', { name: `/status/${slug}` })).toBeVisible();
+    await page.getByRole('button', { name: `Change the status page for ${client}` }).click();
+    const dialog = page.getByRole('dialog', { name: `Status page · ${client}` });
+    await expect(dialog.getByRole('textbox', { name: 'Address' })).toHaveValue(slug);
+    await expect(dialog.getByRole('button', { name: 'Save address' })).toBeDisabled(); // nothing changed
+    await page.screenshot({ path: info.outputPath('organisation-status-dialog.png') });
+    await dialog.getByRole('button', { name: 'Take down…' }).click();
+    await expect(dialog.getByText(`/status/${slug} stops working at once`)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Keep it' }).click();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
   });
 });

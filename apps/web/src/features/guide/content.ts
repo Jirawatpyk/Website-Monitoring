@@ -1,4 +1,4 @@
-import { CLIENT_UPDATE_MIN } from '@dxt/engine';
+import { CLIENT_UPDATE_MIN, staleAfterMs } from '@dxt/engine';
 import {
   TIER_CONFIG,
   formatDay,
@@ -11,6 +11,12 @@ import {
   type SiteStatus,
 } from '@dxt/shared';
 import { GUIDE_ROLES, type GuideLayout, type TopicLike } from './model';
+
+/** The status page's stale limit as words: "5 min", "5 min 45 s" (S21, D-084 item 6). */
+const staleWords = (tier: 1 | 2 | 3) => {
+  const sec = staleAfterMs(tier) / 1000;
+  return sec % 60 ? `${Math.floor(sec / 60)} min ${sec % 60} s` : `${sec / 60} min`;
+};
 
 /**
  * The User guide's topics (boards Guide, MGuide; spec §18), written from the decisions rather than
@@ -909,7 +915,7 @@ function drafts(f: GuideFacts): Draft[] {
           ),
           B(
             'When checks stop:',
-            'if a site’s last check is more than 5 minutes old (7 for Tier 3), or the monitor itself is down, the page says “Live status temporarily unavailable” with the last confirmed time, and shows nothing green.',
+            `if a site’s last check is older than ${([1, 2, 3] as const).map((t) => `${staleWords(t)} (Tier ${t})`).join(', ')}, or the monitor itself is down, the page says “Live status temporarily unavailable” with the last confirmed time, and shows nothing green. An open page refreshes every minute.`,
           ),
           B(
             'Scheduled reports:',

@@ -28,6 +28,8 @@ D-079: `episodesOf` ends a drop at `monitoring_stopped` as at `recovered` (the r
 
 S13 (D-066, D-067, D-068): `expiry.ts` — `expiryIssue` (SSL < 14 days, domain < 30, Bangkok days, a good read ≤ 36 h), `expiryUnknown`; in `site.ts` the expiry is the last PROBLEM, opens only inside response hours (`expiryOpens`), takes a new cause and goes back (`new_cause` / `cause_back`), and a DOWN that came from it recovers into it at once (`backUpOnExpiry`, `then.stillExpiry`). Cases in `expiry.test.ts`. S20c (D-067 as amended): a new cause restarts the PROBLEM ladder — `ladderClockStart` takes the latest of `detectedAt`, `alertedAt` and `restartedAt` (`incidentLadderClock` reads `ladder_restarted_at`), and `ofCurrentLadder(restartedAt, payload)` says whether a `step_fired` belongs to the current ladder; cases in `escalation.test.ts`.
 
+S21 (D-084): `status-page.ts` — `bangkokWindow(days, now)` (the last N Bangkok days as a running `ReportMonth`, so `siteMonth` counts the page as the report does), `siteIsStale` / `staleAfterMs` (a site's last judged round, `site_status.last_evaluated_at`, older than max(5 min, interval + `ROUND_DEADLINE_MS` + 90 s): Tier 1 5 min, Tier 2 5 min 45 s, Tier 3 7 min 45 s), `publicStateOf` (§12 from the open incident's current cause through `clientKindOf`, never `site_status.status` alone) and `statusBanner` (stale > outage > degraded > maintenance > operational). Cases in `status-page.test.ts`.
+
 Contract notes for the engine cron route:
 
 - Evaluate the immediate recheck with `evaluateRound({ …, after: <first failing check time> })` so only fresh rechecks vote.

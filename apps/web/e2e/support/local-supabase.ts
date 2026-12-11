@@ -624,6 +624,15 @@ export async function ensureRotation(emails: string[]): Promise<string[]> {
   return ids;
 }
 
+/** After a run: every `e2e-…` status page address comes off its client (S21; the global teardown). */
+export async function clearE2EStatusSlugs(): Promise<void> {
+  await admin('/rest/v1/clients?status_slug=like.e2e-*', {
+    method: 'PATCH',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ status_slug: null }),
+  });
+}
+
 /** Give a seeded client a status page address, or take it down with null (S21, D-084). */
 export async function setStatusSlug(clientName: string, slug: string | null): Promise<void> {
   await admin(`/rest/v1/clients?name=eq.${encodeURIComponent(clientName)}`, {
