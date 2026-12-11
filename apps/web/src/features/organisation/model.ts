@@ -197,15 +197,25 @@ export type StatusPageCell =
 export const STATUS_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /** An address to start from: the client's name in lower-case ASCII words ("Bangkok Airways" → "bangkok-airways"). */
-export function suggestSlug(name: string): string {
-  const s = name
+export function suggestSlug(name: string, random: () => string = randomSuffix): string {
+  // A random ending makes the address hard to guess, so the link is the access (Tao, 11 Dec, D-084 item 4):
+  // a guessed client name alone never reveals that it is a DxT client, nor its outage history.
+  const base = name
     .normalize('NFKD')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
+    .slice(0, 33)
     .replace(/-+$/g, '');
-  return s.length >= 3 ? s : '';
+  return `${base.length >= 2 ? base : 'status'}-${random()}`;
+}
+
+const SUFFIX_CHARS = 'abcdefghijkmnpqrstuvwxyz23456789';
+
+/** Six letters and digits (no 0 / o / 1 / l): about a billion endings, far past 60 guesses a minute. */
+export function randomSuffix(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return [...bytes].map((b) => SUFFIX_CHARS[b % SUFFIX_CHARS.length]).join('');
 }
 
 /** Why an address can't be used, or null (the SQL checks the same, D-084). */

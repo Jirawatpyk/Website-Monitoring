@@ -219,10 +219,17 @@ describe('clients', () => {
   it.each([
     ['Bangkok Airways', 'bangkok-airways'],
     ['ENEOS  (Thailand) Co., Ltd.', 'eneos-thailand-co-ltd'],
-    ['บางกอกแอร์เวย์ส', ''],
-    ['AB', ''],
-  ])('suggests an address from %s', (name, slug) => {
-    expect(suggestSlug(name)).toBe(slug);
+    ['บางกอกแอร์เวย์ส', 'status-k7x2pq'],
+    ['A', 'status-k7x2pq'],
+  ])('suggests an address from %s, with a random ending (D-084 item 4)', (name, slug) => {
+    expect(suggestSlug(name, () => 'k7x2pq')).toBe(slug === 'status-k7x2pq' ? slug : `${slug}-k7x2pq`);
+  });
+
+  it('the random ending is six of the unambiguous letters and digits, and passes the slug rule', () => {
+    const s = suggestSlug('Bangkok Airways');
+    expect(s).toMatch(/^bangkok-airways-[a-km-np-z2-9]{6}$/);
+    expect(slugProblem(s)).toBeNull();
+    expect(suggestSlug('x'.repeat(60)).length).toBeLessThanOrEqual(40);
   });
 
   it.each([

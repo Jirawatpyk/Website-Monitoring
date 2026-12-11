@@ -36,10 +36,13 @@ beforeEach(() => {
 describe('Status page set-up (S21, D-084 item 4)', () => {
   it('suggests an address from the name and publishes it', async () => {
     const { dialog, onDone } = open();
-    expect(within(dialog).getByRole('textbox', { name: 'Address' })).toHaveValue('acme');
+    const address = within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Address' });
+    expect(address.value).toMatch(/^acme-[a-z0-9]{6}$/);
+    await userEvent.clear(address);
+    await userEvent.type(address, 'acme-k7x2pq');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Publish page' }));
-    expect(actions.setStatusPage).toHaveBeenCalledWith({ clientId: ACME, slug: 'acme' });
-    expect(onDone).toHaveBeenCalledWith('Acme’s status page is live at /status/acme · logged');
+    expect(actions.setStatusPage).toHaveBeenCalledWith({ clientId: ACME, slug: 'acme-k7x2pq' });
+    expect(onDone).toHaveBeenCalledWith('Acme’s status page is live at /status/acme-k7x2pq · logged');
   });
 
   it('an emptied address is an error, never a take-down (spec-checker High)', async () => {

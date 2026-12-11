@@ -103,7 +103,7 @@ Decisions that settle a conflict between the PRD and the design spec, a conflict
 1. **URL:** `/status/<slug>` on the monitor's own domain. A client's own subdomain (status.client.com) is later, when a client asks: it needs the client's DNS and a domain added in Vercel.
 2. **Get updates:** a later slice. S21 doesn't show the button (§14.16, no dead controls).
 3. **Wording:** generic text per event type, EN and TH, built by the system. No staff text is published: no root cause, maintenance reason, incident number or name. No "next update by" box: the system can't keep that promise.
-4. **Who has a page:** nobody until an Admin sets a slug on Organisation › Clients (`set_client_status_page`; the clients row trigger writes one `client.update` audit row with the slug before and after). Internal clients never have one. An unknown slug, a client without a page and an internal client give the same 404.
+4. **Who has a page:** nobody until an Admin sets a slug on Organisation › Clients. The suggested slug ends in six random letters and digits (`bangkok-airways-k7x2pq`), so a guessed client name never reveals the client or its history: the link is the access (Tao, 11 Dec, after security review L2; an Admin may still type a plain one) (`set_client_status_page`; the clients row trigger writes one `client.update` audit row with the slug before and after). Internal clients never have one. An unknown slug, a client without a page and an internal client give the same 404.
 5. **Missing boards:** designed by Claude with `/frontend-design` and checked by spec-checker (Tao, 11 Dec): the degraded banner, the phone's non-OK states, the 404 and 429 pages and the set-up dialog.
 
 **Settled by Claude (Tao may veto):**

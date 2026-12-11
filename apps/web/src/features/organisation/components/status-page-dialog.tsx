@@ -69,7 +69,7 @@ export function StatusPageDialog({
       size="sm"
       onClose={() => !pending && onClose()}
       title={`Status page · ${row.name}`}
-      description="A public page with this client’s websites: up or down now, and the last 90 days. Anyone with the link can open it."
+      description="A public page with this client’s websites: up or down now, and the last 90 days. Anyone with the link can open it; the random ending keeps it hard to guess."
       footer={
         confirmDown ? (
           <>
