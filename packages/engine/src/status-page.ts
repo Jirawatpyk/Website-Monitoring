@@ -97,8 +97,9 @@ export function statusBanner(
 ): StatusBanner {
   const rounds = sites.map((s) => s.lastCheckedAt?.getTime() ?? null);
   const known = rounds.filter((t): t is number => t !== null);
+  // No live site is no data either: nothing green to vouch for (spec-checker, D-084 item 6).
   const stale =
-    sites.length > 0 && (engineFault || sites.some((s) => siteIsStale(s.lastCheckedAt, s.tier, now)));
+    sites.length === 0 || engineFault || sites.some((s) => siteIsStale(s.lastCheckedAt, s.tier, now));
   if (stale) {
     return {
       kind: 'stale',

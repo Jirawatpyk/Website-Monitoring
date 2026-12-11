@@ -194,9 +194,9 @@ describe('statusBanner — stale, then outage, degraded, maintenance, all operat
     expect(b).toMatchObject({ kind: 'stale', lastCheckedAt: bkk('2026-09-26T02:17:00') });
   });
 
-  it('a client with no live sites is operational with no Last checked', () => {
+  it('a client with no live sites is stale: nothing green without data (§12)', () => {
     expect(statusBanner([], { now: NOW, engineFault: false })).toEqual({
-      kind: 'operational',
+      kind: 'stale',
       sites: [],
       since: null,
       lastCheckedAt: null,

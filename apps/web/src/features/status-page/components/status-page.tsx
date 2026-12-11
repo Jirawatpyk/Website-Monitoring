@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Badge, Dialog, IconButton, SegmentedControl, type Tone } from '@jirawatpyk/aura-react';
+import Link from 'next/link';
+import { AuraProvider, Badge, Dialog, IconButton, SegmentedControl, type Tone } from '@jirawatpyk/aura-react';
 import {
   IconBan,
   IconCalendar,
@@ -62,26 +63,28 @@ export function StatusPage({ view }: { view: StatusPageView }) {
   }, [router]);
   const expired = clock - Date.parse(view.generatedAt) > EXPIRE_MS;
   const banner: BannerView = expired
-    ? { kind: 'stale', title: labels.staleTitle, lines: [labels.staleBody] }
+    ? { kind: 'stale', title: labels.staleTitle, lines: labels.expiredLines }
     : view.banner;
   return (
-    <div className="flex min-h-dvh flex-col bg-bg-canvas text-fg-primary" lang={view.lang}>
-      <Header view={view} />
-      <main className="mx-auto box-border flex w-full max-w-4xl flex-col gap-4 px-4 pt-5 pb-6 md:gap-7 md:px-10 md:pt-9 md:pb-8">
-        <div className="flex flex-col gap-0.5 md:hidden">
-          <span className="font-mono text-xs text-fg-secondary">{labels.eyebrow}</span>
-          <h1 className="m-0 font-display text-2xl leading-tight font-semibold">{view.clientName}</h1>
-        </div>
-        <Banner banner={banner} />
-        <div className="hidden flex-col gap-7 lg:flex">
-          <Windowed view={view} initial={90} phone={false} expired={expired} />
-        </div>
-        <div className="flex flex-col gap-4 lg:hidden">
-          <Windowed view={view} initial={30} phone expired={expired} />
-        </div>
-        <Footer view={view} />
-      </main>
-    </div>
+    <AuraProvider locale={view.lang} linkComponent={Link}>
+      <div className="flex min-h-dvh flex-col bg-bg-canvas text-fg-primary" lang={view.lang}>
+        <Header view={view} />
+        <main className="mx-auto box-border flex w-full max-w-240 flex-col gap-4 px-4 pt-5 pb-6 md:gap-7 md:px-10 md:pt-9 md:pb-8">
+          <div className="flex flex-col gap-0.5 md:hidden">
+            <span className="font-mono text-xs text-fg-secondary">{labels.eyebrow}</span>
+            <h1 className="m-0 font-display text-2xl leading-tight font-semibold">{view.clientName}</h1>
+          </div>
+          <Banner banner={banner} />
+          <div className="hidden flex-col gap-7 lg:flex">
+            <Windowed view={view} initial={90} phone={false} expired={expired} />
+          </div>
+          <div className="flex flex-col gap-4 lg:hidden">
+            <Windowed view={view} initial={30} phone expired={expired} />
+          </div>
+          <Footer view={view} />
+        </main>
+      </div>
+    </AuraProvider>
   );
 }
 
@@ -93,9 +96,9 @@ function Header({ view }: { view: StatusPageView }) {
   return (
     <header className="shrink-0 border-b border-border-default bg-bg-surface md:border-t">
       {/* No logo storage yet (D-084 item 10): the phone's header keeps only the language; its title is below. */}
-      <div className="mx-auto flex h-15 w-full max-w-4xl items-center justify-end gap-2 pr-3 pl-4 md:h-18 md:justify-between md:px-10">
+      <div className="mx-auto flex h-15 w-full max-w-240 items-center justify-end gap-2 pr-3 pl-4 md:h-18 md:justify-between md:px-10">
         <div className="hidden flex-col leading-snug md:flex">
-          <span className="text-base font-semibold">{view.clientName}</span>
+          <h1 className="m-0 text-base font-semibold">{view.clientName}</h1>
           <span className="text-xs text-fg-secondary">{view.labels.title}</span>
         </div>
         <SegmentedControl
@@ -144,7 +147,6 @@ function Banner({ banner }: { banner: BannerView }) {
   const look = BANNER[banner.kind];
   return (
     <section
-      aria-live="polite"
       className={`flex items-start gap-3 rounded-aura-lg border px-4 py-3.5 md:gap-4 md:px-6 md:py-5 ${look.box}`}
     >
       <span
@@ -154,11 +156,13 @@ function Banner({ banner }: { banner: BannerView }) {
         {look.icon}
       </span>
       <div className="flex min-w-0 grow flex-col gap-0.5 leading-snug md:gap-1">
-        <h2 className="m-0 text-base font-semibold md:text-xl">{banner.title}</h2>
+        <h2 aria-live="polite" className="m-0 text-base font-semibold md:text-xl">
+          {banner.title}
+        </h2>
         {banner.lines.map((l, i) => (
           <p
             key={i}
-            className={`m-0 text-xs md:text-sm ${i === 0 ? 'text-fg-secondary' : 'text-fg-primary'}`}
+            className={`m-0 text-xs md:text-sm ${i > 0 && (banner.kind === 'outage' || banner.kind === 'degraded') ? 'text-fg-primary' : 'text-fg-secondary'}`}
           >
             {l}
           </p>
@@ -221,7 +225,14 @@ function Windowed({
           stateLabel: view.labels.noLiveData,
           days: s.days.map((d, i) =>
             i === s.days.length - 1
-              ? { ...d, kind: 'none' as const, state: view.labels.legend.none, body: null }
+              ? {
+                  ...d,
+                  kind: 'none' as const,
+                  state: view.labels.legend.none,
+                  body: null,
+                  note: view.labels.expiredTodayNote,
+                  aria: `${d.short} · ${view.labels.legend.none}`,
+                }
               : d,
           ),
         })),
@@ -253,7 +264,7 @@ function Windowed({
           </div>
           {control}
         </div>
-        <div className="rounded-aura-lg border border-border-default bg-bg-surface">
+        <div className="rounded-aura-card-radius border border-border-default bg-bg-surface">
           {win.sites.map((s) =>
             phone ? (
               <PhoneSite key={`${s.key}-${days}`} site={s} win={win} view={view} />
@@ -264,7 +275,13 @@ function Windowed({
           <Legend view={view} phone={phone} />
         </div>
       </section>
-      <PastIncidents events={win.events} title={labels.past} sub={win.lastDays} view={view} />
+      <PastIncidents
+        events={win.events}
+        title={labels.past}
+        sub={win.lastDays}
+        empty={win.noEvents}
+        view={view}
+      />
     </>
   );
 }
@@ -317,6 +334,8 @@ function DesktopSite({
     const keys: Record<string, number> = {
       ArrowLeft: i - 1,
       ArrowRight: i + 1,
+      ArrowUp: i - 1,
+      ArrowDown: i + 1,
       Home: 0,
       End: site.days.length - 1,
     };
@@ -447,7 +466,7 @@ function PhoneSite({ site, win, view }: { site: SiteView; win: WindowView; view:
         className="dxt-strip"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`${site.groupLabel} · ${words.daysWithEvents} · ${view.labels.viewDays}`}
+        aria-label={`${site.groupLabel} · ${site.uptime} · ${words.daysWithEvents} · ${view.labels.viewDays}`}
         onClick={() => {
           setFilter(site.eventDays > 0 ? 'events' : 'all');
           setOpen(true);
@@ -493,7 +512,7 @@ function PhoneSite({ site, win, view }: { site: SiteView; win: WindowView; view:
       >
         <div className="flex flex-col gap-3">
           <SegmentedControl
-            label={site.name}
+            label={view.labels.show}
             options={[
               { value: 'events', label: words.withEvents },
               { value: 'all', label: win.allDays },
@@ -505,19 +524,21 @@ function PhoneSite({ site, win, view }: { site: SiteView; win: WindowView; view:
           />
           {shown.length === 0 ? (
             <div className="flex flex-col gap-1 py-4 text-center">
-              <span className="text-sm font-semibold">{view.labels.noEvents}</span>
+              <span className="text-sm font-semibold">{win.noEvents}</span>
               <span className="text-xs text-fg-secondary">{view.labels.noEventsBody}</span>
             </div>
           ) : (
-            <ul className="m-0 flex list-none flex-col p-0">
+            <ul aria-label={view.labels.daysList} className="m-0 flex list-none flex-col p-0">
               {shown.map((d, i) => (
                 <li key={i} className="flex min-h-11 gap-2.5 border-t border-border-subtle py-2.5">
                   <span className="dxt-sw flex items-start pt-1">
                     <DayBar d={d} x={false} className="h-3.5" />
                   </span>
-                  <span className="flex min-w-0 flex-col gap-0.5 leading-snug">
-                    <span className="text-sm font-semibold">{d.date}</span>
-                    <span className="text-sm">{d.state}</span>
+                  <span className="flex min-w-0 grow flex-col gap-0.5 leading-snug">
+                    <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+                      <span className="text-sm font-semibold">{d.date}</span>
+                      <span className="text-sm font-medium">{d.state}</span>
+                    </span>
                     {d.body && <span className="text-xs">{d.body}</span>}
                     <span className="text-xs text-fg-secondary">{d.note}</span>
                   </span>
@@ -542,7 +563,7 @@ function Legend({ view, phone }: { view: StatusPageView; phone: boolean }) {
     </span>
   );
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-b-aura-lg bg-bg-canvas px-4 py-2 text-xs leading-snug text-fg-secondary md:gap-x-5 md:gap-y-2 md:px-6 md:py-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-b-aura-card-radius bg-bg-canvas px-4 py-2 text-xs leading-snug text-fg-secondary lg:gap-x-5 lg:gap-y-2 lg:px-6 lg:py-3">
       {swatch('ok', false, 'h-3', legend.ok)}
       {swatch('degraded', false, 'h-4', legend.degraded)}
       {swatch('outage', false, 'h-5', legend.outage)}
@@ -563,11 +584,13 @@ function PastIncidents({
   events,
   title,
   sub,
+  empty,
   view,
 }: {
   events: EventView[];
   title: string;
   sub: string;
+  empty: string;
   view: StatusPageView;
 }) {
   return (
@@ -578,7 +601,7 @@ function PastIncidents({
       </div>
       {events.length === 0 ? (
         <div className="flex flex-col gap-1 rounded-aura-lg border border-border-default bg-bg-surface px-4 py-4 md:px-6">
-          <span className="text-sm font-semibold">{view.labels.noEvents}</span>
+          <span className="text-sm font-semibold">{empty}</span>
           <span className="text-xs text-fg-secondary md:text-sm">{view.labels.noEventsBody}</span>
         </div>
       ) : (
@@ -599,7 +622,8 @@ function PastIncidents({
                 </div>
                 <span className="text-sm font-semibold leading-snug md:hidden">{e.sites}</span>
                 <p className="m-0 text-xs leading-relaxed md:text-sm">
-                  <span className="font-semibold">{e.status}</span> — {e.body}
+                  <span className="font-semibold">{e.status}</span> —{' '}
+                  <span className="text-fg-secondary">{e.body}</span>
                 </p>
               </li>
             );
@@ -612,15 +636,18 @@ function PastIncidents({
 
 function Footer({ view }: { view: StatusPageView }) {
   return (
-    <footer className="flex flex-col items-center gap-1 pt-1 text-xs text-fg-secondary md:flex-row md:justify-between">
-      <span>{view.labels.footer}</span>
-      <span className="flex items-center gap-1.5">
-        {view.labels.monitoredBy}
-        <span className="inline-flex h-5 items-center gap-1 rounded-aura-sm bg-bg-surface-strong px-1.5 font-display text-xs font-semibold text-fg-inverted">
-          DxT
-          <span aria-hidden className="size-1 rounded-aura-full bg-[var(--aura-accent-dot)]" />
+    <footer className="pt-1 text-xs text-fg-secondary">
+      <p className="m-0 text-center lg:hidden">{`${view.labels.footer} · ${view.labels.monitoredBy} DxT`}</p>
+      <div className="hidden items-center justify-between lg:flex">
+        <span>{view.labels.footer}</span>
+        <span className="flex items-center gap-1.5">
+          {view.labels.monitoredBy}
+          <span className="inline-flex h-5 items-center gap-1 rounded-aura-sm bg-bg-surface-strong px-1.5 font-display text-xs font-semibold text-fg-inverted">
+            DxT
+            <span aria-hidden className="size-1 rounded-aura-full bg-[var(--aura-accent-dot)]" />
+          </span>
         </span>
-      </span>
+      </div>
     </footer>
   );
 }

@@ -116,15 +116,18 @@ export interface StatusLabels {
   eyebrow: string;
   /** The stale banner and badge, for a tab that couldn't fetch a fresh copy. */
   staleTitle: string;
-  staleBody: string;
+  /** The stale banner's lines and today's note for a tab that expired on its own (§12: "last confirmed"). */
+  expiredLines: string[];
+  expiredTodayNote: string;
   noLiveData: string;
+  show: string;
+  daysList: string;
   websites: string;
   today: string;
   legend: Record<DayKind | 'maintenance', string>;
   legendNote: string;
   legendNoteTouch: string;
   past: string;
-  noEvents: string;
   noEventsBody: string;
   footer: string;
   monitoredBy: string;
@@ -144,6 +147,7 @@ export interface WindowView {
   daysAgo: string;
   lastDays: string;
   allDays: string;
+  noEvents: string;
   /** Per-site words that take a count, already worked out (the phone sheet). */
   sheet: Record<string, { sub: string; withEvents: string; daysWithEvents: string }>;
 }
@@ -235,8 +239,16 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
       title: w.title,
       eyebrow: w.eyebrow,
       staleTitle: w.banner.stale,
-      staleBody: w.staleBody,
+      expiredLines: [
+        banner.lastCheckedAt ? w.lastConfirmed(stamp(banner.lastCheckedAt, lang, w)) : '',
+        w.staleBody,
+      ].filter(Boolean),
+      expiredTodayNote: w.noFreshSince(
+        banner.lastCheckedAt ? formatClientTime(banner.lastCheckedAt, lang) : '—',
+      ),
       noLiveData: w.states.no_data,
+      show: w.show,
+      daysList: w.daysList,
       websites: w.websites,
       today: w.today,
       legend: {
@@ -249,7 +261,6 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
       legendNote: w.legendNote,
       legendNoteTouch: w.legendNoteTouch,
       past: w.past,
-      noEvents: w.noEvents,
       noEventsBody: w.noEventsBody,
       footer: w.footer,
       monitoredBy: w.monitoredBy,
@@ -307,6 +318,7 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
       daysAgo: w.daysAgo(n),
       lastDays: w.lastDays(n),
       allDays: w.allDays(n),
+      noEvents: w.noEvents(n),
       sheet: Object.fromEntries(
         sites.map((x) => [
           x.key,

@@ -49,7 +49,9 @@ export interface StatusWords {
   legendNoteTouch: string;
   past: string;
   lastDays: (n: number) => string;
-  noEvents: string;
+  noEvents: (n: number) => string;
+  show: string;
+  daysList: string;
   noEventsBody: string;
   resolved: string;
   completed: string;
@@ -134,7 +136,9 @@ const EN: StatusWords = {
   legendNoteTouch: 'Tap a site’s bar to see each day',
   past: 'Past incidents',
   lastDays: (n) => `Last ${n} days`,
-  noEvents: 'No events in this period',
+  noEvents: (n) => `No events in the last ${n} days`,
+  show: 'Show',
+  daysList: 'Days',
   noEventsBody: 'No outages, slowdowns or planned maintenance.',
   resolved: 'Resolved',
   completed: 'Completed',
@@ -232,10 +236,12 @@ const TH: StatusWords = {
   noUptime: 'ยังไม่ได้เริ่มตรวจสอบ',
   dailyAvailability: (site, n) => `${site} · ความพร้อมใช้งานรายวัน ${n} วัน`,
   legendNote: 'เลือกวัน · ← → เลื่อน · Enter เปิด · Esc ปิด',
-  legendNoteTouch: 'แตะแถบของเว็บไซต์เพื่อดูรายวัน',
+  legendNoteTouch: 'แตะแถบของเว็บไซต์เพื่อดูรายละเอียดรายวัน',
   past: 'เหตุการณ์ที่ผ่านมา',
   lastDays: (n) => `${n} วันล่าสุด`,
-  noEvents: 'ไม่มีเหตุการณ์ในช่วงนี้',
+  noEvents: (n) => `ไม่มีเหตุการณ์ใน ${n} วันล่าสุด`,
+  show: 'แสดง',
+  daysList: 'รายวัน',
   noEventsBody: 'ไม่มีช่วงที่ใช้งานไม่ได้ โหลดช้า หรือปิดปรับปรุง',
   resolved: 'แก้ไขแล้ว',
   completed: 'เสร็จสิ้น',
@@ -277,7 +283,7 @@ const TH: StatusWords = {
       body: 'ผู้เข้าชมบางส่วนพบการสะดุดสั้น ๆ หลายครั้ง เว็บไซต์ใช้งานได้เกือบตลอดเวลา',
     },
     maintenance: {
-      title: 'ปิดปรับปรุงตามแผน',
+      title: 'งานปรับปรุงตามแผน',
       body: 'ปิดปรับปรุงเว็บไซต์ตามแผน ไม่นับรวมในความพร้อมใช้งาน',
     },
   },

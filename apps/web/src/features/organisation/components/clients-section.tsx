@@ -81,8 +81,8 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
       label: 'Sites',
       width: 64,
       align: 'end',
-      // the client's line lists them; on a tablet the Status page column needs the room (S21)
-      hideBelow: 'lg',
+      // the client's line lists them; below xl the Status page column needs the room (S21)
+      hideBelow: 'xl',
       render: (r) => <span className="tabular-nums">{r.count}</span>,
     },
     { key: 'am', label: 'AM', width: 110, render: (r) => r.am },
@@ -101,7 +101,7 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
     {
       key: 'status',
       label: 'Status page',
-      width: 190,
+      width: 210,
       render: (r) => (
         <StatusPageCellOf
           row={r}
@@ -118,8 +118,8 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
       key: 'language',
       label: 'Language',
       width: 90,
-      // also in Edit report settings; on a tablet the Status page column needs the room (S21)
-      hideBelow: 'lg',
+      // also in Edit report settings; below xl the Status page column needs the room (S21)
+      hideBelow: 'xl',
       render: (r) => <span className="text-fg-secondary">{r.language}</span>,
     },
     {
@@ -158,7 +158,7 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
             <span className="hidden md:inline">Clients</span>
           </h2>
           <span className="text-sm text-fg-secondary">
-            Who gets a monthly report, how it goes out, and in which language.
+            Who gets a monthly report and a status page, and in which language.
           </span>
         </div>
         <div className="hidden items-center gap-2.5 md:flex">
@@ -247,7 +247,7 @@ function StatusPageCellOf({ row, onEdit }: { row: ClientRow; onEdit: () => void 
   return (
     <span className="flex min-w-0 items-center justify-between gap-2">
       {cell.kind === 'set' ? (
-        <a href={cell.path} target="_blank" rel="noreferrer" className="truncate text-sm">
+        <a href={cell.path} target="_blank" rel="noreferrer" className="font-mono text-xs break-all">
           {cell.path}
         </a>
       ) : (

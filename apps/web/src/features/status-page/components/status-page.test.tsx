@@ -232,6 +232,7 @@ describe('an open tab (D-084 item 6)', () => {
       expect(refresh).toHaveBeenCalled();
       act(() => vi.advanceTimersByTime(5 * 60_000));
       expect(banner()).toHaveTextContent('Live status temporarily unavailable');
+      expect(screen.getByText('Last confirmed Fri 25 Sep 10:06 (UTC+7)')).toBeInTheDocument();
       expect(container.querySelector('.bg-alert-success-bg')).toBeNull();
       expect(screen.queryAllByText('Operational', { selector: '.aura-badge *, .aura-badge' })).toHaveLength(
         0,

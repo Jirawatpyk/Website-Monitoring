@@ -4,7 +4,7 @@
  * red-600 with a white ×, as the PDF (D-073 item 15); maintenance is the dark cap on top of the bar.
  */
 .dxt-day {
-  --dxt-day-cap: calc(var(--spacing) * 1.25);
+  --dxt-day-cap: var(--spacing);
   display: block;
   position: relative;
   box-sizing: border-box;
@@ -15,9 +15,12 @@
 }
 .dxt-day[data-k='degraded'] {
   background:
-    repeating-linear-gradient(135deg, var(--aura-zinc-900) 0 1.5px, transparent 1.5px 4px),
+    repeating-linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--aura-zinc-900) 30%, transparent) 0 1.5px,
+      transparent 1.5px 4px
+    ),
     var(--aura-amber-500);
-  opacity: 0.95;
 }
 .dxt-day[data-k='outage'] {
   background: var(--aura-red-600);
@@ -30,7 +33,7 @@
   align-items: center;
   justify-content: center;
   color: var(--aura-zinc-0);
-  font-size: 11px;
+  font-size: calc(var(--spacing) * 2.75);
   font-weight: 600;
   line-height: 1;
 }
@@ -39,11 +42,11 @@
   box-shadow: inset 0 0 0 1px var(--aura-border-default);
 }
 .dxt-day[data-m='1'] {
-  box-shadow: inset 0 var(--dxt-day-cap) 0 0 var(--aura-fg-secondary);
+  box-shadow: inset 0 var(--dxt-day-cap) 0 0 var(--aura-zinc-900);
 }
 .dxt-day[data-k='none'][data-m='1'] {
   box-shadow:
-    inset 0 var(--dxt-day-cap) 0 0 var(--aura-fg-secondary),
+    inset 0 var(--dxt-day-cap) 0 0 var(--aura-zinc-900),
     inset 0 0 0 1px var(--aura-border-default);
 }
 
@@ -53,7 +56,8 @@
   --dxt-h-deg: calc(var(--spacing) * 6.5);
   --dxt-h-ok: calc(var(--spacing) * 5);
 }
-@media (min-width: 768px) {
+/* desktop bars only from lg; below it the phone strip, whose rows are 32 px (spec-checker: 820 overflowed) */
+@media (min-width: 1024px) {
   .dxt-bars {
     --dxt-h-out: calc(var(--spacing) * 10);
     --dxt-h-deg: calc(var(--spacing) * 8);
@@ -115,6 +119,9 @@
 }
 .dxt-strip:hover .dxt-day {
   filter: brightness(0.94);
+}
+.dxt-strip:active .dxt-day {
+  opacity: 0.8;
 }
 
 @media (prefers-reduced-motion: no-preference) {

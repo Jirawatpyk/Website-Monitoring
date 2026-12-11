@@ -2,7 +2,7 @@
 
 import { Alert, Button, Dialog, TextField } from '@jirawatpyk/aura-react';
 import { IconExternalLink } from '@jirawatpyk/aura-react/icons';
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { setStatusPage } from '../actions';
 import { slugProblem, suggestSlug, type ClientRow } from '../model';
 
@@ -29,15 +29,28 @@ export function StatusPageDialog({
   const [confirmDown, setConfirmDown] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // Focus follows the step (spec-checker: the pressed button unmounted and focus fell to the body).
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const downRef = useRef<HTMLButtonElement>(null);
+  const stepped = useRef(false);
+  useEffect(() => {
+    if (!stepped.current) return;
+    (confirmDown ? keepRef : downRef).current?.focus();
+  }, [confirmDown]);
+  const step = (down: boolean) => {
+    stepped.current = true;
+    setConfirmDown(down);
+  };
 
   const value = slug.trim().toLowerCase();
   const problem = slugProblem(value);
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
-  const unchanged = value === current;
 
-  const save = (next: string) => {
+  /** Only the confirm step sends '' (take down); the address field never does (spec-checker High). */
+  const save = (next: string, takeDown = false) => {
     setTried(true);
-    if (next && slugProblem(next)) return;
+    if (!takeDown && slugProblem(next)) return;
+    if (!takeDown && next === current) return onClose();
     setFailure(null);
     start(async () => {
       const r = await setStatusPage({ clientId: row.id, slug: next });
@@ -60,10 +73,10 @@ export function StatusPageDialog({
       footer={
         confirmDown ? (
           <>
-            <Button variant="secondary" onClick={() => setConfirmDown(false)} disabled={pending}>
+            <Button ref={keepRef} variant="secondary" onClick={() => step(false)} disabled={pending}>
               Keep it
             </Button>
-            <Button variant="danger" loading={pending} onClick={() => save('')}>
+            <Button variant="danger" loading={pending} onClick={() => save('', true)}>
               Take the page down
             </Button>
           </>
@@ -72,7 +85,7 @@ export function StatusPageDialog({
             <Button variant="secondary" onClick={onClose} disabled={pending}>
               Cancel
             </Button>
-            <Button variant="primary" loading={pending} disabled={unchanged} onClick={() => save(value)}>
+            <Button variant="primary" loading={pending} onClick={() => save(value)}>
               {current ? 'Save address' : 'Publish page'}
             </Button>
           </>
@@ -96,7 +109,7 @@ export function StatusPageDialog({
               error={tried && problem ? problem : undefined}
               hint={`${origin}/status/${value || '…'}`}
             />
-            {current && !unchanged && (
+            {current && value !== current && value !== '' && (
               <Alert tone="warning" title="The old address stops working">
                 {`/status/${current} gives “There’s no status page at this address” once you save. Send the client the new link.`}
               </Alert>
@@ -109,7 +122,10 @@ export function StatusPageDialog({
                 Never shows incident numbers, root causes, notes, people or SSL, keyword and redirect
                 problems.
               </li>
-              <li>In the client’s language ({row.language}), with an EN / TH switch.</li>
+              <li>
+                In the client’s language ({row.language === 'TH' ? 'Thai' : 'English'}), with an EN / TH
+                switch.
+              </li>
             </ul>
             {current && (
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -126,7 +142,8 @@ export function StatusPageDialog({
                   variant="secondary"
                   size="sm"
                   touchHeight
-                  onClick={() => setConfirmDown(true)}
+                  ref={downRef}
+                  onClick={() => step(true)}
                   disabled={pending}
                 >
                   Take down…

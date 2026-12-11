@@ -1,14 +1,21 @@
 import { NextResponse } from 'next/server';
 import { createServiceClient } from '@dxt/db/service';
+import { serverEnv } from '@/lib/env';
 
 /**
  * The public status page's rate limit (S21, D-084 item 11): 60 requests a minute per IP, a fixed
  * one-minute window counted in Postgres (`status_page_hit`), checked in the proxy before the page
  * reads anything. An in-memory count would be per instance and not limit at all in production.
- * The IP is never stored: only its SHA-256.
+ *
+ * Reviews (security M1, db M1–M2): once an IP is over, this instance answers 429 from memory until the
+ * minute ends, so a flood costs no database write per request; the count gets a short time limit, so
+ * a slow database never holds the proxy. The IP is kept only as an HMAC keyed by a server secret (an
+ * unsalted hash of an IPv4 address can be reversed), and an IPv6 address counts by its /64.
  */
 
 export const STATUS_LIMIT_PER_MINUTE = 60;
+const COUNT_TIMEOUT_MS = 300;
+const MEMO_MAX = 5_000;
 
 /** Vercel sets `x-real-ip` (and overwrites `x-forwarded-for`); null when neither is there (local runs). */
 export function clientIp(headers: Headers): string | null {
@@ -18,9 +25,24 @@ export function clientIp(headers: Headers): string | null {
   return first || null;
 }
 
-export async function ipKey(ip: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+/** What is counted: an IPv4 address, or an IPv6 address's /64 (one host gets a whole /64). */
+export function ipBucket(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  const [head = ''] = ip.toLowerCase().split('::');
+  const groups = head.split(':').filter(Boolean);
+  return `${groups.slice(0, 4).join(':')}::/64`;
+}
+
+export async function ipKey(ip: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ipBucket(ip)));
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export type CountHit = (key: string) => Promise<number>;
@@ -43,28 +65,56 @@ const LIMITED_PAGE = (retry: number) => `<!doctype html>
 
 /** The real counter, as the service role (server only: the proxy). */
 export const countHit: CountHit = async (key) => {
-  const db = createServiceClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  );
-  const { data, error } = await db.rpc('status_page_hit', { p_key: key });
+  const env = serverEnv();
+  const db = createServiceClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+  const { data, error } = await db
+    .rpc('status_page_hit', { p_key: key })
+    .abortSignal(AbortSignal.timeout(COUNT_TIMEOUT_MS));
   if (error) throw new Error(error.message);
+  if (typeof data !== 'number') throw new Error('status_page_hit returned no count');
   return data;
 };
 
+/** IPs this instance already refused this minute, with when the minute ends (not a counter). */
+const blocked = new Map<string, number>();
+
+export function forgetBlocked(): void {
+  blocked.clear();
+}
+
+function limited(now: number): NextResponse {
+  const retry = Math.max(1, 60 - Math.floor((now % 60_000) / 1000));
+  return new NextResponse(LIMITED_PAGE(retry), {
+    status: 429,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'retry-after': String(retry),
+      'cache-control': 'no-store',
+    },
+  });
+}
+
 /**
- * A 429 when this IP is over the limit this minute, else null. A counter that can't be reached lets
- * the page through and logs it: the status page staying up matters more (D-084 item 11).
+ * A 429 when this IP is over the limit this minute, else null. A counter that can't be reached (or
+ * takes over 300 ms) lets the page through and logs it: the status page staying up matters more
+ * (D-084 item 11).
  */
 export async function statusRateLimit(
   headers: Headers,
-  { count = countHit, now = Date.now() }: { count?: CountHit; now?: number } = {},
+  { count = countHit, now = Date.now(), secret }: { count?: CountHit; now?: number; secret?: string } = {},
 ): Promise<NextResponse | null> {
   const ip = clientIp(headers);
   if (!ip) return null;
+  let key: string;
   let hits: number;
   try {
-    hits = await count(await ipKey(ip));
+    key = await ipKey(ip, secret ?? serverEnv().SUPABASE_SERVICE_ROLE_KEY);
+    const until = blocked.get(key);
+    if (until !== undefined) {
+      if (now < until) return limited(now);
+      blocked.delete(key);
+    }
+    hits = await count(key);
   } catch (e) {
     console.error(
       JSON.stringify({
@@ -75,13 +125,7 @@ export async function statusRateLimit(
     return null;
   }
   if (hits <= STATUS_LIMIT_PER_MINUTE) return null;
-  const retry = Math.max(1, 60 - Math.floor((now % 60_000) / 1000));
-  return new NextResponse(LIMITED_PAGE(retry), {
-    status: 429,
-    headers: {
-      'content-type': 'text/html; charset=utf-8',
-      'retry-after': String(retry),
-      'cache-control': 'no-store',
-    },
-  });
+  if (blocked.size >= MEMO_MAX) blocked.clear();
+  blocked.set(key, Math.floor(now / 60_000) * 60_000 + 60_000);
+  return limited(now);
 }

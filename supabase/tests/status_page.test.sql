@@ -3,7 +3,7 @@
 -- and the per-IP counter (status_page_hit).
 begin;
 \ir _helpers.psql
-select plan(31);
+select plan(36);
 
 -- ── Fixtures (as postgres) ───────────────────────────────────────────────
 select tests.clear_sites();
@@ -130,6 +130,15 @@ set local role service_role;
 select is(public.status_page_hit(repeat('a', 64)), 1, 'the first request of the minute counts 1');
 select is((select max(n) from (select public.status_page_hit(repeat('a', 64)) n from generate_series(1, 60)) x), 61,
   'the 61st in the same minute counts 61 (the proxy refuses it)');
+select is(public.status_page_hit(repeat('a', 64)), 61, 'past 61 it answers 61 without writing again');
+select is((select hits from public.status_page_hits where key = repeat('a', 64)), 61, 'the row stops at 61');
+reset role;
+select tests.authenticate_as(pg_temp.uid('tao'));
+select throws_ok($$select public.status_page_hit(repeat('b', 64))$$, '42501', null, 'a signed-in session can''t count');
+select throws_ok($$select * from public.status_page_hits$$, '42501', null, 'or read the counter');
+reset role;
+select tests.as_anon();
+select throws_ok($$select public.status_page_hit(repeat('b', 64))$$, '42501', null, 'neither can anon');
 reset role;
 
 select * from finish();

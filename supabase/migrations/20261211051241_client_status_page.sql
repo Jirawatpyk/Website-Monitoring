@@ -89,31 +89,38 @@ revoke execute on function public.status_page_client(text) from public, anon, au
 grant execute on function public.status_page_client(text) to service_role;
 
 -- ── Rate limit: 60 requests a minute per IP (D-084 item 11) ──────────────────────────────────────
--- A fixed one-minute window. `key` is a SHA-256 of the IP, never the IP. Kept 10 min.
+-- A fixed one-minute window. `key` is an HMAC-SHA-256 of the IP (an IPv6 address by its /64) keyed
+-- by a server secret, never the IP. Kept 10 min.
 -- A counter row has no id / updated_at on purpose: a natural key, written only by status_page_hit
--- (like engine_sweep_minutes, D-014).
-create table public.status_page_hits (
-  key text not null check (key ~ '^[0-9a-f]{64}$'),
+-- (like engine_sweep_minutes, D-014). Unlogged: a crash may only reset the counts, and every page
+-- view writes here, so no WAL for it; fillfactor 50 keeps the increments HOT updates (db review).
+-- The minute leads the key, so the purge reads a range, not the whole table.
+create unlogged table public.status_page_hits (
   window_start timestamptz not null,
+  key text not null check (key ~ '^[0-9a-f]{64}$'),
   hits integer not null default 1,
-  primary key (key, window_start)
-);
+  primary key (window_start, key)
+) with (fillfactor = 50);
 
 alter table public.status_page_hits enable row level security;
 revoke all on public.status_page_hits from public, anon, authenticated;
 grant all on public.status_page_hits to service_role;
 
--- Counts one request and returns the count in this minute (the caller refuses above 60).
+-- Counts one request and returns the count in this minute (the caller refuses above 60). Past 61 the
+-- row isn't written again (db review: a refused request costs no update); it still answers 61.
 create function public.status_page_hit(p_key text)
 returns integer
 language sql
 volatile
 set search_path = ''
 as $$
-  insert into public.status_page_hits as h (key, window_start)
-  values (p_key, date_trunc('minute', now()))
-  on conflict (key, window_start) do update set hits = h.hits + 1
-  returning h.hits
+  with u as (
+    insert into public.status_page_hits as h (window_start, key)
+    values (date_trunc('minute', now()), p_key)
+    on conflict (window_start, key) do update set hits = h.hits + 1 where h.hits <= 60
+    returning h.hits
+  )
+  select coalesce((select hits from u), 61)
 $$;
 
 revoke execute on function public.status_page_hit(text) from public, anon, authenticated;

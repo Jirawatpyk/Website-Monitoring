@@ -1,17 +1,19 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { StatusPage } from '@/features/status-page';
-import { loadStatusPage, statusClient } from '@/features/status-page/server';
+import { loadStatusPage, statusClient, statusParams } from '@/features/status-page/server';
 
 type Props = {
   params: Promise<{ clientSlug: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const client = await statusClient((await params).clientSlug);
+  const th = client !== null && statusParams(await searchParams, client.language) === 'th';
+  const words = th ? 'สถานะเว็บไซต์' : 'Website status';
   return {
-    title: { absolute: client ? `${client.name} · Website status` : 'Website status' },
+    title: { absolute: client ? `${client.name} · ${words}` : 'Website status' },
     robots: { index: false, follow: false },
   };
 }

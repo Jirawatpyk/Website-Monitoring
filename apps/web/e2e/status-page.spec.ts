@@ -53,7 +53,13 @@ test.describe('client status page (local Supabase)', () => {
 
   test('Thai: the words switch and the address stays', async ({ page }, info) => {
     await page.goto(`/status/${mine(info).slug}?lang=th`);
-    await expect(page.getByText('เวลาทั้งหมดเป็นเวลาประเทศไทย (UTC+7)')).toBeVisible();
+    // the footer is drawn per layout (one line on the phone, two parts from lg): the one on screen
+    await expect(
+      page.getByText(/เวลาทั้งหมดเป็นเวลาประเทศไทย \(UTC\+7\)/).filter({ visible: true }),
+    ).toHaveCount(1);
+    await expect(page).toHaveTitle(/· สถานะเว็บไซต์$/);
+    // one h1 on screen at every width (spec-checker)
+    await expect(page.getByRole('heading', { level: 1 }).filter({ visible: true })).toHaveCount(1);
   });
 
   test('an unknown address is the one 404', async ({ page }) => {
@@ -75,12 +81,13 @@ test.describe('client status page (local Supabase)', () => {
     await page.getByRole('button', { name: `Change the status page for ${client}` }).click();
     const dialog = page.getByRole('dialog', { name: `Status page · ${client}` });
     await expect(dialog.getByRole('textbox', { name: 'Address' })).toHaveValue(slug);
-    await expect(dialog.getByRole('button', { name: 'Save address' })).toBeDisabled(); // nothing changed
     await page.screenshot({ path: info.outputPath('organisation-status-dialog.png') });
     await dialog.getByRole('button', { name: 'Take down…' }).click();
     await expect(dialog.getByText(`/status/${slug} stops working at once`)).toBeVisible();
     await dialog.getByRole('button', { name: 'Keep it' }).click();
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    // nothing changed: Save just closes, the page stays up
+    await dialog.getByRole('button', { name: 'Save address' }).click();
     await expect(dialog).toBeHidden();
+    await expect(page.getByRole('link', { name: `/status/${slug}` })).toBeVisible();
   });
 });

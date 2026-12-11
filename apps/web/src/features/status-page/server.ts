@@ -1,11 +1,26 @@
 import 'server-only';
 import { cache } from 'react';
 import { serviceDb } from '@/server/db';
-import { buildStatusPage, statusParams, type StatusPageView } from './model';
+import { buildStatusPage, statusParams, type StatusInput, type StatusPageView } from './model';
 import { loadStatusClient, loadStatusInput } from './queries';
+
+export { statusParams } from './model';
 
 /** The client a slug names, once per request (the page and its metadata share it). Null = 404. */
 export const statusClient = cache((slug: string) => loadStatusClient(serviceDb(), slug));
+
+/**
+ * A client's loaded rows, kept 20 s per instance (db review M1): many visitors of one client cost one
+ * set of reads, whatever the traffic. The page is still built per request with the request's own time,
+ * so staleness (D-084 item 6) is judged fresh every time; a status change shows within 20 s, well inside
+ * the open tab's one-minute refresh.
+ */
+const INPUT_TTL_MS = 20_000;
+const inputs = new Map<string, { at: number; input: Omit<StatusInput, 'now' | 'lang'> }>();
+
+export function forgetStatusInputs(): void {
+  inputs.clear();
+}
 
 /** The public status page for a slug (S21, D-084), or null for the one 404 (D-084 item 4). */
 export async function loadStatusPage(
@@ -16,5 +31,12 @@ export async function loadStatusPage(
   const client = await statusClient(slug);
   if (!client) return null;
   const lang = statusParams(params, client.language);
-  return buildStatusPage(await loadStatusInput(serviceDb(), client, now, lang));
+  let hit = inputs.get(client.id);
+  if (!hit || now.getTime() - hit.at > INPUT_TTL_MS || now.getTime() < hit.at) {
+    const { now: _now, lang: _lang, ...rows } = await loadStatusInput(serviceDb(), client, now, lang);
+    hit = { at: now.getTime(), input: rows };
+    if (inputs.size > 200) inputs.clear();
+    inputs.set(client.id, hit);
+  }
+  return buildStatusPage({ ...hit.input, now, lang });
 }
