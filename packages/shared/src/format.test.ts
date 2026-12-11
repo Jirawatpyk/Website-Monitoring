@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   bangkokDayStart,
+  formatClientDay,
+  formatClientDuration,
+  formatClientTime,
   clockMinutes,
   formatAckedCount,
   confirmedByWafOf,
@@ -290,5 +293,41 @@ describe('formatWeek (OnCall, the on-call messages)', () => {
     expect(formatWeek({ start: at('2026-09-28T02:00:00Z'), end: at('2026-10-05T02:00:00Z') })).toBe(
       'Mon 28 Sep → 5 Oct',
     );
+  });
+});
+
+describe('client-facing formats (S21 StatusPage board, D-084)', () => {
+  const fri = new Date('2026-09-25T03:07:00Z'); // Fri 25 Sep 10:07 Bangkok
+  it.each([
+    ['en', false, '25 Sep'],
+    ['en', true, 'Fri 25 Sep'],
+    ['th', false, '25 ก.ย.'],
+    ['th', true, 'ศ. 25 ก.ย.'],
+  ] as const)('formatClientDay %s weekday=%s → %s', (lang, weekday, out) => {
+    expect(formatClientDay(fri, lang, { weekday })).toBe(out);
+  });
+
+  it('a Bangkok day after UTC midnight is the next day (Sat 26 Sep 02:17)', () => {
+    expect(formatClientDay(new Date('2026-09-25T19:17:00Z'), 'th', { weekday: true })).toBe('ส. 26 ก.ย.');
+  });
+
+  it.each([
+    ['en', '10:07'],
+    ['th', '10:07 น.'],
+  ] as const)('formatClientTime %s → %s', (lang, out) => {
+    expect(formatClientTime(fri, lang)).toBe(out);
+  });
+
+  it.each([
+    [7, 'en', '7 min'],
+    [62, 'en', '1 h 2 min'],
+    [7, 'th', '7 นาที'],
+    [60, 'th', '1 ชม.'],
+    [62, 'th', '1 ชม. 2 นาที'],
+    [1440, 'th', '1 วัน'],
+    [1560, 'th', '1 วัน 2 ชม.'],
+    [-3, 'th', '0 นาที'],
+  ] as const)('formatClientDuration %i %s → %s', (m, lang, out) => {
+    expect(formatClientDuration(m, lang)).toBe(out);
   });
 });
