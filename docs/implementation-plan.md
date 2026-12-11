@@ -45,7 +45,7 @@
 | S20 | Uptime reports & monthly PDF | 3 · P2 | L | FR-15 | G2 (waived, D-072) | 6 | Done |
 | S20b | Client report sending | 3 · P2 | M | FR-15 | S20, G2 (waived, D-082) | 7 | Done |
 | S20c | PROBLEM ladder restarts from L0 on a new cause | 3 · P1 | M | — | S13 | 7 | Done |
-| S21 | Client status page | 3 · P2 | L | FR-16 | S20 | 7 | Todo |
+| S21 | Client status page | 3 · P2 | L | FR-16 | S20 | 7 | In progress |
 | S22 | Post-incident review | 3 · P2 | M | FR-18 | G2 | 8 | Todo |
 | S23 | Synthetic transactions | 3 · P2 | L | FR-17 | G2 | 8–9 | Todo |
 | S24 | Public API & webhooks | 3 · P2 | M | FR-19 | G2 | 9–10 | Todo |
