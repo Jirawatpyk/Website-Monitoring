@@ -122,7 +122,7 @@ describe('setStatusPage (S21, D-084)', () => {
       const { deps, rpc } = db();
       expect(await setStatusPage({ clientId: UID, slug }, deps)).toEqual({
         ok: false,
-        message: 'Use 3–40 lower-case letters, digits and single hyphens, like bangkok-airways.',
+        message: 'Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.',
       });
       expect(rpc).not.toHaveBeenCalled();
     },
@@ -138,6 +138,10 @@ describe('setStatusPage (S21, D-084)', () => {
     [
       { code: '22023', hint: 'internal_client', message: 'Internal clients get no status page' },
       'Internal clients get no status page.',
+    ],
+    [
+      { code: '22023', hint: 'bad_slug', message: 'Use … like an-example' },
+      'Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.',
     ],
     [{ code: 'PGRST202', message: 'x' }, 'Status pages can’t be set up for a minute — try again shortly.'],
     [{ code: '08006', message: 'x' }, 'Couldn’t save. Check your connection and try again.'],

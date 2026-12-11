@@ -145,6 +145,22 @@ describe('spec §12 mapping, rendered', () => {
     expect(screen.getAllByText(badge, { selector: '.aura-badge, .aura-badge *' }).length).toBeGreaterThan(0);
   });
 
+  // §12's colours, with the words above (the slice-verifier: the rows checked words only).
+  it.each<[string, Partial<StatusSiteRow>, FigureIncident[], string]>([
+    ['Outage is red', { status: 'down' }, [open('down', 'hard_fail')], 'bg-alert-danger-bg'],
+    ['Degraded is amber', { status: 'problem' }, [open('problem', 'intermittent')], 'bg-alert-warning-bg'],
+    ['Planned maintenance is grey', { status: 'maintenance' }, [], 'bg-status-neutral-bg'],
+    [
+      'an internal PROBLEM stays green',
+      { status: 'problem' },
+      [open('problem', 'ssl')],
+      'bg-alert-success-bg',
+    ],
+  ])('%s', (_, s, incidents, box) => {
+    page({ sites: [site(s)], incidents });
+    expect(banner().closest('section')).toHaveClass(box);
+  });
+
   it('an internal PROBLEM never paints the page amber or red', () => {
     const { container } = page({
       sites: [site({ status: 'problem' })],

@@ -51,9 +51,7 @@ describe('Status page set-up (S21, D-084 item 4)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save address' }));
     expect(actions.setStatusPage).not.toHaveBeenCalled();
     expect(
-      within(dialog).getByText(
-        'Use 3–40 lower-case letters, digits and single hyphens, like bangkok-airways.',
-      ),
+      within(dialog).getByText('Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.'),
     ).toBeInTheDocument();
   });
 

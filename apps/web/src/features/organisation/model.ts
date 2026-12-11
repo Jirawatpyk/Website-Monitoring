@@ -196,7 +196,7 @@ export type StatusPageCell =
 
 export const STATUS_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** An address to start from: the client's name in lower-case ASCII words ("Bangkok Airways" → "bangkok-airways"). */
+/** An address to start from: the client's name in lower-case ASCII words ("Acme Shop" → "acme-shop"). */
 export function suggestSlug(name: string, random: () => string = randomSuffix): string {
   // A random ending makes the address hard to guess, so the link is the access (Tao, 11 Dec, D-084 item 4):
   // a guessed client name alone never reveals that it is a DxT client, nor its outage history.
@@ -218,10 +218,12 @@ export function randomSuffix(): string {
   return [...bytes].map((b) => SUFFIX_CHARS[b % SUFFIX_CHARS.length]).join('');
 }
 
+/** The one wording of the address rule: the form, the action and a refusal from the SQL (bad_slug). */
+export const SLUG_RULE_WORDS = 'Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.';
+
 /** Why an address can't be used, or null (the SQL checks the same, D-084). */
 export function slugProblem(slug: string): string | null {
-  if (slug.length < 3 || slug.length > 40 || !STATUS_SLUG.test(slug))
-    return 'Use 3–40 lower-case letters, digits and single hyphens, like bangkok-airways.';
+  if (slug.length < 3 || slug.length > 40 || !STATUS_SLUG.test(slug)) return SLUG_RULE_WORDS;
   return null;
 }
 

@@ -234,10 +234,10 @@ describe('clients', () => {
 
   it.each([
     ['acme', null],
-    ['ac', 'Use 3–40 lower-case letters, digits and single hyphens, like bangkok-airways.'],
-    ['acme--shop', 'Use 3–40 lower-case letters, digits and single hyphens, like bangkok-airways.'],
-    ['-acme', 'Use 3–40 lower-case letters, digits and single hyphens, like bangkok-airways.'],
-    ['Acme', 'Use 3–40 lower-case letters, digits and single hyphens, like bangkok-airways.'],
+    ['ac', 'Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.'],
+    ['acme--shop', 'Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.'],
+    ['-acme', 'Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.'],
+    ['Acme', 'Use 3–40 lower-case letters, digits and single hyphens, like acme-shop.'],
   ])('checks the address %s', (slug, problem) => {
     expect(slugProblem(slug)).toBe(problem);
   });

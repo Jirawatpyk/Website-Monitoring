@@ -1,7 +1,7 @@
 import 'server-only';
 import { z } from 'zod';
 import type { ServerClient } from '@/lib/supabase/server';
-import { DAY_SETS } from './model';
+import { DAY_SETS, SLUG_RULE_WORDS } from './model';
 import { takenLine } from './holidays';
 import { REFUSAL_WORDS, type PhraseCheck } from './phrases';
 import {
@@ -273,7 +273,7 @@ export async function removeHoliday(id: string, { db }: OrganisationDeps): Promi
 
 // ── Client status page (S21, D-084) ─────────────────────────────────────────
 
-const STATUS_WORDS = new Set(['bad_slug', 'internal_client', 'slug_taken']);
+const STATUS_WORDS = new Set(['internal_client', 'slug_taken']);
 
 /** Sets or clears a client's status page address (Admin; the row audit writes client.update). */
 export async function setStatusPage(
@@ -290,6 +290,8 @@ export async function setStatusPage(
   if (error.code === '42501') return { ok: false, message: 'Only an Admin can set up a client status page.' };
   if (error.code === 'P0002')
     return { ok: false, message: 'That client no longer exists — reload the page.' };
+  // The SQL's own wording of the rule names no example we'd show; the page's words stand in.
+  if (error.hint === 'bad_slug') return { ok: false, message: SLUG_RULE_WORDS };
   if (error.hint && STATUS_WORDS.has(error.hint))
     return { ok: false, message: `${error.message.replace(/\.$/, '')}.` };
   if (error.code === 'PGRST202')
