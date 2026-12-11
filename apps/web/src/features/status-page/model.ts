@@ -1,5 +1,6 @@
 import {
   bangkokWindow,
+  clientKindOf,
   isSweepStale,
   publicStateOf,
   siteMonth,
@@ -184,9 +185,13 @@ function openOf(inc: FigureIncident | undefined, causes: readonly CauseChange[] 
   // (/verify 11 Dec: "Started 18:09" beside "3 min so far" from 18:06). Only a later change of cause
   // (an internal PROBLEM turning slow) starts the client's clock at that change. A change counts only after
   // the drop's confirm, as the day cells read it (`piecesOf`): a relapse's own cause lands at its confirm.
+  // A run of client-visible causes is one Degraded spell (slow → key page doesn't restart it); an internal
+  // cause between two visible ones does (slow → SSL → slow: the client saw it end).
   const confirmed = Math.max(drop.start.getTime(), drop.confirmedAt?.getTime() ?? drop.start.getTime());
-  const changed = current.at.getTime() > confirmed;
-  const startedAt = drop.severity === 'down' || !changed ? drop.start : current.at;
+  let k = causes.length - 1;
+  while (k > 0 && causes[k]!.at.getTime() > confirmed && clientKindOf(causes[k - 1]!.trigger, false)) k--;
+  const changeAt = causes[k]!.at.getTime();
+  const startedAt = drop.severity === 'down' || changeAt <= confirmed ? drop.start : causes[k]!.at;
   return { trigger: current.trigger, startedAt };
 }
 

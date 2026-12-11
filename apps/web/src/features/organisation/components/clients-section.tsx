@@ -101,7 +101,9 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
     {
       key: 'status',
       label: 'Status page',
-      width: 210,
+      // 190 keeps the table inside 820 px (layout-consistency: the mono address at 210 scrolled 8 px);
+      // a long address truncates, its full path is in the link's title
+      width: 190,
       render: (r) => (
         <StatusPageCellOf
           row={r}
@@ -254,7 +256,8 @@ function StatusPageCellOf({ row, onEdit }: { row: ClientRow; onEdit: () => void 
           rel="noreferrer"
           aria-label={cell.path}
           title={cell.path}
-          className="truncate font-mono text-xs"
+          // a 44 px tap target below lg (layout-consistency at 820), a plain line from lg
+          className="block truncate font-mono text-xs leading-11 lg:leading-normal"
         >
           {cell.slug}
         </a>

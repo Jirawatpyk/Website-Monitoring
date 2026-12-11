@@ -65,7 +65,10 @@ test.describe('client status page (local Supabase)', () => {
   test('an unknown address is the one 404', async ({ page }) => {
     const res = await page.goto('/status/e2e-nobody-here');
     expect(res?.status()).toBe(404);
-    await expect(page.getByRole('heading', { name: 'There’s no status page at this address' })).toBeVisible();
+    const name = 'There’s no status page at this address';
+    // the shown title, and the page's one h1 for screen readers (c66d8dfc)
+    await expect(page.getByRole('heading', { level: 3, name })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name })).toHaveCount(1);
   });
 
   test('Organisation › Clients shows the address to an Admin', async ({ page, context, baseURL }, info) => {

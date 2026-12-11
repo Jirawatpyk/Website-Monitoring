@@ -174,6 +174,48 @@ describe('the banner (spec §12, D-084 items 6–8)', () => {
     );
     expect(v.banner.title).toBe('Degraded performance · Bangkok Airways – Taiwan');
     expect(v.banner.lines[0]).toMatch(/^Started Fri 25 Sep 09:57 · 10 min so far/);
+    const today = v.windows[90].sites[0]!.days.at(-1)!;
+    expect(today.state).toBe('Degraded · 10 min so far');
+  });
+
+  it.each<[string, [string, Trigger][], string, string]>([
+    [
+      'slow → key page is one spell: the banner and today’s cell agree',
+      [
+        ['09:40', 'slow'],
+        ['09:55', 'key_page'],
+      ],
+      'Started Fri 25 Sep 09:40 · 27 min so far',
+      'Degraded · 27 min so far',
+    ],
+    [
+      'slow → SSL → slow: the client saw it end, so the banner starts again; the day counts both',
+      [
+        ['09:20', 'slow'],
+        ['09:40', 'ssl'],
+        ['09:50', 'slow'],
+      ],
+      'Started Fri 25 Sep 09:50 · 17 min so far',
+      'Degraded · 37 min so far',
+    ],
+  ])('%s', (_, seq, started, cell) => {
+    const [first, ...rest] = seq;
+    const t = (hm: string) => at(`2026-09-25T${hm}:00`);
+    const inc = incident(TW, 'problem', first![1], `2026-09-25T${first![0]}:00`, null, {
+      events: [
+        { type: 'detected', at: t(first![0]), payload: { trigger: first![1] } },
+        ...rest.map(([hm, trigger], i) => ({
+          type: 'new_cause',
+          at: t(hm),
+          payload: { trigger, was: seq[i]![1] },
+        })),
+      ],
+    });
+    const v = buildStatusPage(
+      input({ sites: [site(TW, 'Bangkok Airways – Taiwan', { status: 'problem' })], incidents: [inc] }),
+    );
+    expect(v.banner.lines[0]).toMatch(new RegExp(`^${started}`));
+    expect(v.windows[90].sites[0]!.days.at(-1)!.state).toBe(cell);
   });
 
   it('stale: neutral, Last confirmed, every site "No live data", today a no-data cell, nothing green', () => {
