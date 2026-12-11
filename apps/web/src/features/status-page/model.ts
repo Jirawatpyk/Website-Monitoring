@@ -182,8 +182,10 @@ function openOf(inc: FigureIncident | undefined, causes: readonly CauseChange[] 
   if (!drop) return { trigger: current.trigger, startedAt: null };
   // The drop's first failed check, as the day cells count it — not the moment the cause was confirmed
   // (/verify 11 Dec: "Started 18:09" beside "3 min so far" from 18:06). Only a later change of cause
-  // (an internal PROBLEM turning slow) starts the client's clock at that change.
-  const changed = causes.length > 1 && current.at.getTime() > drop.start.getTime();
+  // (an internal PROBLEM turning slow) starts the client's clock at that change. A change counts only after
+  // the drop's confirm, as the day cells read it (`piecesOf`): a relapse's own cause lands at its confirm.
+  const confirmed = Math.max(drop.start.getTime(), drop.confirmedAt?.getTime() ?? drop.start.getTime());
+  const changed = current.at.getTime() > confirmed;
   const startedAt = drop.severity === 'down' || !changed ? drop.start : current.at;
   return { trigger: current.trigger, startedAt };
 }
@@ -370,7 +372,13 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
     }
     if (mnt) {
       const line = `${w.maintenance} ${mnt} · ${w.dayNote.notCounted}`;
-      note = cell.kind === 'ok' || cell.kind === 'none' ? line : `${note} · ${line}`;
+      // A degraded day says "not counted" once (spec-checker); an outage keeps its own note, its part counts.
+      note =
+        cell.kind === 'ok' || cell.kind === 'none'
+          ? line
+          : cell.kind === 'degraded'
+            ? `${w.dayNote.stayedUp} · ${line}`
+            : `${note} · ${line}`;
       if (!body && cell.kind === 'ok') body = w.events.maintenance.title;
     }
     const aria = [

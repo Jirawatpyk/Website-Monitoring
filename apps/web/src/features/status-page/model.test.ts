@@ -139,6 +139,29 @@ describe('the banner (spec §12, D-084 items 6–8)', () => {
     expect(v.banner.lines[0]).toMatch(/^Started Fri 25 Sep 09:47 · 20 min so far/);
   });
 
+  it('a PROBLEM AGAIN after a recovery starts at its first failed check, not its confirm (spec-checker)', () => {
+    const again = incident(TW, 'down', 'hard_fail', '2026-09-25T09:00:00', null, {
+      events: [
+        {
+          type: 'detected',
+          at: at('2026-09-25T09:00:00'),
+          payload: { trigger: 'hard_fail', severity: 'down' },
+        },
+        { type: 'recovered', at: at('2026-09-25T09:30:00'), payload: {} as never },
+        {
+          type: 'relapsed',
+          at: at('2026-09-25T09:59:00'),
+          payload: { severity: 'problem', trigger: 'slow', startedAt: at('2026-09-25T09:55:00') },
+        },
+      ],
+    });
+    const v = buildStatusPage(
+      input({ sites: [site(TW, 'Bangkok Airways – Taiwan', { status: 'problem' })], incidents: [again] }),
+    );
+    expect(v.banner.title).toBe('Degraded performance · Bangkok Airways – Taiwan');
+    expect(v.banner.lines[0]).toMatch(/^Started Fri 25 Sep 09:55 · 12 min so far/);
+  });
+
   it('an internal PROBLEM that turns slow starts the client’s clock at the change', () => {
     const turned = incident(TW, 'problem', 'keyword', '2026-09-25T09:00:00', null, {
       events: [
@@ -282,6 +305,28 @@ describe('maintenance in the history', () => {
     const day = v.windows[90].sites[0]!.days.find((d) => d.date === 'Wed 12 Aug')!;
     expect(day.maintenance).toBe(true);
     expect(day.note).toBe('Planned maintenance 22:00–00:00 · not counted in uptime');
+  });
+
+  it('a degraded day with maintenance says "not counted" once; an outage day keeps its own note', () => {
+    const span = { start: bkk('2026-08-12T22:00:00'), end: bkk('2026-08-13T00:00:00') };
+    const v = buildStatusPage(
+      input({
+        incidents: [
+          incident(TW, 'problem', 'slow', '2026-08-12T10:00:00', '2026-08-12T10:20:00'),
+          incident(TW, 'down', 'hard_fail', '2026-08-20T10:00:00', '2026-08-20T10:10:00'),
+        ],
+        maintenance: new Map([
+          [TW, [span, { start: bkk('2026-08-20T22:00:00'), end: bkk('2026-08-21T00:00:00') }]],
+        ]),
+      }),
+    );
+    const days = v.windows[90].sites[0]!.days;
+    expect(days.find((d) => d.date === 'Wed 12 Aug')!.note).toBe(
+      'Site stayed up · Planned maintenance 22:00–00:00 · not counted in uptime',
+    );
+    expect(days.find((d) => d.date === 'Thu 20 Aug')!.note).toBe(
+      'Counted in uptime · Planned maintenance 22:00–00:00 · not counted in uptime',
+    );
   });
 });
 

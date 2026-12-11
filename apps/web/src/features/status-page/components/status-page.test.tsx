@@ -217,6 +217,16 @@ describe('the day bars (desktop)', () => {
     expect(day).toHaveFocus();
   });
 
+  it('one day popover at a time: opening another site’s day closes the first (the board)', () => {
+    page({ sites: [site(), site({ id: 'b0000000-0000-4000-8000-00000000000b', name: 'Acme blog' })] });
+    const [a, b] = screen.getAllByRole('button', { name: '24 Sep · Operational' });
+    fireEvent.click(a!);
+    fireEvent.click(b!);
+    expect(screen.getAllByRole('dialog', { name: 'Thu 24 Sep · details' })).toHaveLength(1);
+    expect(a).toHaveAttribute('aria-expanded', 'false');
+    expect(b).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('one Tab stop per site: only today is tabbable, ← moves to yesterday', () => {
     page();
     const group = screen.getAllByRole('group', { name: /daily availability, last 90 days/ })[0]!;
@@ -254,6 +264,16 @@ describe('an open tab (D-084 item 6)', () => {
         0,
       );
     }
+  });
+
+  it('a visitor’s clock 10 min fast doesn’t expire a fresh copy; the age is the browser’s own time', () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: new Date(NOW.getTime() + 10 * 60_000) });
+    page();
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(banner()).toHaveTextContent('All websites are operational');
+    act(() => vi.advanceTimersByTime(5 * 60_000));
+    expect(banner()).toHaveTextContent('Live status temporarily unavailable');
   });
 });
 

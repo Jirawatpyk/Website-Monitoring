@@ -1,7 +1,8 @@
 /*
  * The public status page's day bars (S21, boards StatusPage / MStatusPage, D-084 item 9). One set of
  * rules for the bars, the legend swatches and the popover swatch. AURA tokens only: the outage cell is
- * red-600 with a white ×, as the PDF (D-073 item 15); maintenance is the dark cap on top of the bar.
+ * red-600 with a white ×, as the PDF (D-073 item 15); maintenance is the cap on top of the bar in --aura-fg-secondary, 5 px from lg, as the board and the PDF
+ * (spec-checker: it was zinc-900, which doesn't follow the theme).
  */
 .dxt-day {
   --dxt-day-cap: var(--spacing);
@@ -42,11 +43,11 @@
   box-shadow: inset 0 0 0 1px var(--aura-border-default);
 }
 .dxt-day[data-m='1'] {
-  box-shadow: inset 0 var(--dxt-day-cap) 0 0 var(--aura-zinc-900);
+  box-shadow: inset 0 var(--dxt-day-cap) 0 0 var(--aura-fg-secondary);
 }
 .dxt-day[data-k='none'][data-m='1'] {
   box-shadow:
-    inset 0 var(--dxt-day-cap) 0 0 var(--aura-zinc-900),
+    inset 0 var(--dxt-day-cap) 0 0 var(--aura-fg-secondary),
     inset 0 0 0 1px var(--aura-border-default);
 }
 
@@ -134,5 +135,8 @@
 @media (min-width: 1024px) {
   .dxt-sw {
     width: calc(var(--spacing) * 2);
+  }
+  .dxt-bars .dxt-day {
+    --dxt-day-cap: calc(var(--spacing) * 1.25);
   }
 }

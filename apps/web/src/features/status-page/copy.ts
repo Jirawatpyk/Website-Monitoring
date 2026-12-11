@@ -15,7 +15,14 @@ export interface StatusWords {
   states: Record<PublicState, string>;
   day: Record<DayKind, string>;
   maintenance: string;
-  dayNote: { outage: string; degraded: string; ok: string; none: string; notCounted: string };
+  dayNote: {
+    outage: string;
+    degraded: string;
+    stayedUp: string;
+    ok: string;
+    none: string;
+    notCounted: string;
+  };
   soFar: string;
   noFreshSince: (time: string) => string;
   banner: {
@@ -96,6 +103,7 @@ const EN: StatusWords = {
   dayNote: {
     outage: 'Counted in uptime',
     degraded: 'Site stayed up · not counted in uptime',
+    stayedUp: 'Site stayed up',
     ok: 'No downtime',
     none: 'Not monitored on this day',
     notCounted: 'not counted in uptime',
@@ -201,6 +209,7 @@ const TH: StatusWords = {
   dayNote: {
     outage: 'นับรวมในความพร้อมใช้งาน',
     degraded: 'เว็บไซต์ยังเข้าได้ · ไม่นับรวมในความพร้อมใช้งาน',
+    stayedUp: 'เว็บไซต์ยังเข้าได้',
     ok: 'ไม่มีช่วงที่ใช้งานไม่ได้',
     none: 'ไม่ได้ตรวจสอบในวันนั้น',
     notCounted: 'ไม่นับรวมในความพร้อมใช้งาน',

@@ -41,18 +41,27 @@ export function StatusPage({ view }: { view: StatusPageView }) {
   // An open tab asks for a fresh copy every minute while it is shown. If none arrives for 5 min (the
   // connection or the server is down), it stops vouching for what it shows: the stale state, nothing
   // green (spec §12, D-084 item 6).
-  // Starts at the build time, so the server and the browser render the same thing; the first tick reads
-  // the browser's clock.
-  const [clock, setClock] = useState(() => Date.parse(view.generatedAt));
+  // The age is the browser's own time since this copy arrived, never its clock against the server's: a
+  // visitor's clock 10 min fast would otherwise expire every copy, and one slow would keep a dead page
+  // green (spec-checker). `expiredCopy` names the copy that expired, so a fresh one is live at once.
+  const arrived = useRef<{ copy: string; at: number } | null>(null);
+  const [expiredCopy, setExpiredCopy] = useState<string | null>(null);
   useEffect(() => {
+    arrived.current = { copy: view.generatedAt, at: Date.now() };
+  }, [view.generatedAt]);
+  useEffect(() => {
+    const check = () => {
+      const a = arrived.current;
+      if (a && Date.now() - a.at > EXPIRE_MS) setExpiredCopy(a.copy);
+    };
     const id = setInterval(() => {
-      setClock(Date.now());
+      check();
       if (document.visibilityState === 'visible') router.refresh();
     }, REFRESH_MS);
     // Back from the background: a fresh copy at once, not after the next tick (code review).
     const back = () => {
       if (document.visibilityState !== 'visible') return;
-      setClock(Date.now());
+      check();
       router.refresh();
     };
     document.addEventListener('visibilitychange', back);
@@ -61,7 +70,7 @@ export function StatusPage({ view }: { view: StatusPageView }) {
       document.removeEventListener('visibilitychange', back);
     };
   }, [router]);
-  const expired = clock - Date.parse(view.generatedAt) > EXPIRE_MS;
+  const expired = expiredCopy === view.generatedAt;
   const banner: BannerView = expired
     ? { kind: 'stale', title: labels.staleTitle, lines: labels.expiredLines }
     : view.banner;
@@ -214,6 +223,8 @@ function Windowed({
   expired: boolean;
 }) {
   const [days, setDays] = useState<StatusWindow>(initial);
+  // One day popover on the page at a time, as the board (spec-checker): opening a day closes any other site's.
+  const [pop, setPop] = useState<{ site: string; days: StatusWindow; i: number } | null>(null);
   const shown = view.windows[days];
   const win: WindowView = expired
     ? {
@@ -272,7 +283,15 @@ function Windowed({
             phone ? (
               <PhoneSite key={`${s.key}-${days}`} site={s} win={win} view={view} />
             ) : (
-              <DesktopSite key={`${s.key}-${days}`} site={s} win={win} view={view} days={days} />
+              <DesktopSite
+                key={`${s.key}-${days}`}
+                site={s}
+                win={win}
+                view={view}
+                days={days}
+                open={pop?.site === s.key && pop.days === days ? pop.i : null}
+                setOpen={(i) => setPop(i === null ? null : { site: s.key, days, i })}
+              />
             ),
           )}
           <Legend view={view} phone={phone} />
@@ -306,14 +325,17 @@ function DesktopSite({
   win,
   view,
   days,
+  open,
+  setOpen,
 }: {
   site: SiteView;
   win: WindowView;
   view: StatusPageView;
   days: StatusWindow;
+  open: number | null;
+  setOpen: (i: number | null) => void;
 }) {
   const [focus, setFocus] = useState(site.days.length - 1);
-  const [open, setOpen] = useState<number | null>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const wrap = useRef<HTMLDivElement>(null);
   const popId = `daypop-${site.key}-${days}`;
@@ -325,7 +347,7 @@ function DesktopSite({
     };
     document.addEventListener('mousedown', away);
     return () => document.removeEventListener('mousedown', away);
-  }, [open]);
+  }, [open, setOpen]);
 
   const move = (i: number) => {
     const next = Math.max(0, Math.min(site.days.length - 1, i));
@@ -429,7 +451,12 @@ function DesktopSite({
             <span
               aria-hidden
               className={`absolute top-full -mt-1.5 size-2.5 rotate-45 border-r border-b border-border-control bg-bg-surface ${
-                edge === 'left' ? 'left-6 -ml-1.5' : edge === 'right' ? 'right-6 -mr-1' : 'left-1/2 -ml-1.5'
+                // half the 10 px arrow, so its tip sits on the day's centre (board: −5 px)
+                edge === 'left'
+                  ? 'left-6 -ml-1.25'
+                  : edge === 'right'
+                    ? 'right-6 -mr-1.25'
+                    : 'left-1/2 -ml-1.25'
               }`}
             />
           </div>
