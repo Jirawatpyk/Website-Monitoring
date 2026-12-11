@@ -124,3 +124,32 @@ select cron.schedule(
   '*/10 * * * *',
   $$delete from public.status_page_hits where window_start < now() - interval '10 minutes'$$
 );
+
+-- ── The page's stopped stretches, for its own sites only ─────────────────────────────────────────
+-- As site_stopped_spans (D-073 item 12), but scoped to the client's site ids, so a public hit reads
+-- only that client's audit rows (through audit_log_entity_idx: entity, entity_id, at).
+create function public.status_page_stopped_spans(p_site_ids uuid[], p_from timestamptz, p_to timestamptz)
+returns table (site_id uuid, stopped_at timestamptz, started_at timestamptz)
+language sql
+stable
+set search_path = ''
+as $$
+  with t as (
+    select a.entity_id as site_id, a.at, (a.after ->> 'is_active')::boolean as on_
+    from public.audit_log a
+    where a.entity = 'site' and a.entity_id = any(p_site_ids)
+      and a.before ? 'is_active' and a.after ? 'is_active'
+      and (a.before ->> 'is_active') is distinct from (a.after ->> 'is_active')
+  ), s as (
+    select site_id, at, on_,
+      lead(at) over (partition by site_id order by at) as next_at,
+      lead(on_) over (partition by site_id order by at) as next_on
+    from t
+  )
+  select site_id, at, case when next_on then next_at end
+  from s
+  where not on_ and at < p_to and coalesce(case when next_on then next_at end, 'infinity') > p_from
+$$;
+
+revoke execute on function public.status_page_stopped_spans(uuid[], timestamptz, timestamptz) from public, anon, authenticated;
+grant execute on function public.status_page_stopped_spans(uuid[], timestamptz, timestamptz) to service_role;

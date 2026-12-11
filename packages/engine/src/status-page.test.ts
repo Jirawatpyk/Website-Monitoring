@@ -6,6 +6,7 @@ import {
   siteIsStale,
   statusBanner,
   STATUS_STALE_MS,
+  staleAfterMs,
   type StatusSiteNow,
 } from './status-page';
 import { siteMonth } from './client-report';
@@ -22,7 +23,7 @@ const site = (over: Partial<StatusSiteNow> = {}): StatusSiteNow => ({
   status: 'ok',
   openTrigger: null,
   openStartedAt: null,
-  lastRoundAt: ago(min(1)),
+  lastCheckedAt: ago(min(1)),
   ...over,
 });
 
@@ -73,15 +74,15 @@ describe('bangkokWindow — the last N Bangkok days, today so far (D-084 item 9)
   });
 });
 
-describe('siteIsStale — the last round older than max(5 min, tier interval + 2 min) (D-084 item 6)', () => {
+describe('siteIsStale — the last check older than its tier allows (D-084 item 6)', () => {
   it.each([
     [1, min(5), false],
     [1, min(5) + 1_000, true],
-    [2, min(5), false],
-    [2, min(5) + 1_000, true],
+    [2, min(5) + 45_000, false],
+    [2, min(5) + 46_000, true],
     [3, min(6), false],
-    [3, min(7), false],
-    [3, min(7) + 1_000, true],
+    [3, min(7) + 45_000, false],
+    [3, min(7) + 46_000, true],
   ] as const)('Tier %i, %i ms old → stale %s', (tier, age, stale) => {
     expect(siteIsStale(ago(age), tier, NOW)).toBe(stale);
   });
@@ -90,8 +91,9 @@ describe('siteIsStale — the last round older than max(5 min, tier interval + 2
     expect(siteIsStale(null, 1, NOW)).toBe(true);
   });
 
-  it('the floor is spec §12’s 5 min', () => {
+  it('the floor is spec §12’s 5 min; slower tiers wait their interval + deadline + a cron minute', () => {
     expect(STATUS_STALE_MS).toBe(min(5));
+    expect([1, 2, 3].map((t) => staleAfterMs(t as 1 | 2 | 3) / 1000)).toEqual([300, 345, 465]);
   });
 });
 
@@ -124,7 +126,7 @@ describe('publicStateOf — spec §12 mapping, from the open incident’s cause 
 
   it('a stale site is no data, whatever it last was', () => {
     expect(
-      publicStateOf(site({ status: 'down', openTrigger: 'hard_fail', lastRoundAt: ago(min(6)) }), NOW),
+      publicStateOf(site({ status: 'down', openTrigger: 'hard_fail', lastCheckedAt: ago(min(6)) }), NOW),
     ).toBe('no_data');
   });
 
@@ -151,7 +153,7 @@ describe('statusBanner — stale, then outage, degraded, maintenance, all operat
   const ssl = site({ name: 'E', status: 'problem', openTrigger: 'ssl' });
 
   it('all operational (an internal PROBLEM included): green, with the newest round as Last checked', () => {
-    const b = statusBanner([ok, ssl, site({ name: 'F', lastRoundAt: ago(min(3)) })], {
+    const b = statusBanner([ok, ssl, site({ name: 'F', lastCheckedAt: ago(min(3)) })], {
       now: NOW,
       engineFault: false,
     });
@@ -177,7 +179,7 @@ describe('statusBanner — stale, then outage, degraded, maintenance, all operat
   });
 
   it('one stale site makes the page stale, even with an outage; Last confirmed is the oldest round', () => {
-    const late = site({ name: 'G', lastRoundAt: bkk('2026-09-25T10:00:00') });
+    const late = site({ name: 'G', lastCheckedAt: bkk('2026-09-25T10:00:00') });
     const b = statusBanner([ok, down, late], { now: NOW, engineFault: false });
     expect(b.kind).toBe('stale');
     expect(b.lastCheckedAt).toEqual(bkk('2026-09-25T10:00:00'));
@@ -185,7 +187,7 @@ describe('statusBanner — stale, then outage, degraded, maintenance, all operat
 
   it('an engine fault makes the page stale (MainFault: last round 02:17)', () => {
     const at = bkk('2026-09-26T02:31:00');
-    const b = statusBanner([site({ lastRoundAt: bkk('2026-09-26T02:17:00') })], {
+    const b = statusBanner([site({ lastCheckedAt: bkk('2026-09-26T02:17:00') })], {
       now: at,
       engineFault: true,
     });

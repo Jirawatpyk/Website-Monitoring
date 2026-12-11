@@ -44,7 +44,7 @@ export interface StatusSiteRow extends FigureSite {
   /** The primary monitor's host ("www.example.com"), shown under the name. */
   host: string | null;
   status: StatusSiteNow['status'] | null;
-  lastRoundAt: Date | null;
+  lastCheckedAt: Date | null;
 }
 
 export interface StatusInput {
@@ -114,6 +114,10 @@ export interface StatusLabels {
   title: string;
   /** The phone board's eyebrow over the client name. */
   eyebrow: string;
+  /** The stale banner and badge, for a tab that couldn't fetch a fresh copy. */
+  staleTitle: string;
+  staleBody: string;
+  noLiveData: string;
   websites: string;
   today: string;
   legend: Record<DayKind | 'maintenance', string>;
@@ -146,6 +150,8 @@ export interface WindowView {
 
 export interface StatusPageView {
   lang: ClientLang;
+  /** When the server built it: an open tab past 5 min without a fresh copy shows the stale state. */
+  generatedAt: string;
   clientName: string;
   banner: BannerView;
   labels: StatusLabels;
@@ -214,7 +220,7 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
       status: s.status ?? 'ok',
       openTrigger: open.trigger,
       openStartedAt: open.startedAt,
-      lastRoundAt: s.lastRoundAt,
+      lastCheckedAt: s.lastCheckedAt,
     };
   });
   const banner = statusBanner(nowRows, { now, engineFault: input.engineFault });
@@ -222,11 +228,15 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
 
   return {
     lang,
+    generatedAt: now.toISOString(),
     clientName: input.clientName,
     banner: bannerView(),
     labels: {
       title: w.title,
       eyebrow: w.eyebrow,
+      staleTitle: w.banner.stale,
+      staleBody: w.staleBody,
+      noLiveData: w.states.no_data,
       websites: w.websites,
       today: w.today,
       legend: {

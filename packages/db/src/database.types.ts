@@ -1662,6 +1662,11 @@ isOneToOne: false
 "status_page_hit":
 { Args: { "p_key": string }; Returns: number
                            },
+"status_page_stopped_spans":
+{ Args: { "p_from": string,"p_site_ids": (string)[],"p_to": string }; Returns: {
+              "site_id": string,"started_at": string,"stopped_at": string
+            }[]
+                           },
 "undo_ack":
 { Args: { "p_incident_id": string }; Returns: undefined
                            },

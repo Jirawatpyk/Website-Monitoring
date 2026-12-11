@@ -14,6 +14,9 @@ import {
   IconX,
 } from '@jirawatpyk/aura-react/icons';
 import type { PublicState } from '@dxt/engine';
+
+const REFRESH_MS = 60_000;
+const EXPIRE_MS = 5 * 60_000;
 import './status-page.css';
 import type {
   BannerView,
@@ -33,6 +36,24 @@ import type {
  */
 export function StatusPage({ view }: { view: StatusPageView }) {
   const { labels } = view;
+  const router = useRouter();
+  // An open tab asks for a fresh copy every minute while it is shown. If none arrives for 5 min (the
+  // connection or the server is down), it stops vouching for what it shows: the stale state, nothing
+  // green (spec §12, D-084 item 6).
+  // Starts at the build time, so the server and the browser render the same thing; the first tick reads
+  // the browser's clock.
+  const [clock, setClock] = useState(() => Date.parse(view.generatedAt));
+  useEffect(() => {
+    const id = setInterval(() => {
+      setClock(Date.now());
+      if (document.visibilityState === 'visible') router.refresh();
+    }, REFRESH_MS);
+    return () => clearInterval(id);
+  }, [router]);
+  const expired = clock - Date.parse(view.generatedAt) > EXPIRE_MS;
+  const banner: BannerView = expired
+    ? { kind: 'stale', title: labels.staleTitle, lines: [labels.staleBody] }
+    : view.banner;
   return (
     <div className="flex min-h-dvh flex-col bg-bg-canvas text-fg-primary" lang={view.lang}>
       <Header view={view} />
@@ -41,12 +62,12 @@ export function StatusPage({ view }: { view: StatusPageView }) {
           <span className="font-mono text-xs text-fg-secondary">{labels.eyebrow}</span>
           <h1 className="m-0 font-display text-2xl leading-tight font-semibold">{view.clientName}</h1>
         </div>
-        <Banner banner={view.banner} />
-        <div className="hidden flex-col gap-7 md:flex">
-          <Windowed view={view} initial={90} phone={false} />
+        <Banner banner={banner} />
+        <div className="hidden flex-col gap-7 lg:flex">
+          <Windowed view={view} initial={90} phone={false} expired={expired} />
         </div>
-        <div className="flex flex-col gap-4 md:hidden">
-          <Windowed view={view} initial={30} phone />
+        <div className="flex flex-col gap-4 lg:hidden">
+          <Windowed view={view} initial={30} phone expired={expired} />
         </div>
         <Footer view={view} />
       </main>
@@ -167,9 +188,29 @@ function StateBadge({ site }: { site: SiteView }) {
 }
 
 /** The window switch, the sites' bars and the past incidents: one per layout, each with its own window. */
-function Windowed({ view, initial, phone }: { view: StatusPageView; initial: StatusWindow; phone: boolean }) {
+function Windowed({
+  view,
+  initial,
+  phone,
+  expired,
+}: {
+  view: StatusPageView;
+  initial: StatusWindow;
+  phone: boolean;
+  expired: boolean;
+}) {
   const [days, setDays] = useState<StatusWindow>(initial);
-  const win = view.windows[days];
+  const shown = view.windows[days];
+  const win: WindowView = expired
+    ? {
+        ...shown,
+        sites: shown.sites.map((s) => ({
+          ...s,
+          state: 'no_data' as const,
+          stateLabel: view.labels.noLiveData,
+        })),
+      }
+    : shown;
   const { labels } = view;
   const control = (
     <SegmentedControl

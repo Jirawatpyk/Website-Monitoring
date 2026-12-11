@@ -18,7 +18,7 @@ const site = (id: string, name: string, over: Partial<StatusSiteRow> = {}): Stat
   monitoringStartedAt: bkk('2026-01-01T00:00:00'),
   host: name.includes('Taiwan') ? 'www.bangkokair.example' : 'cn.bangkokair.example',
   status: 'ok',
-  lastRoundAt: bkk('2026-09-25T10:06:30'),
+  lastCheckedAt: bkk('2026-09-25T10:06:30'),
   ...over,
 });
 
@@ -133,7 +133,7 @@ describe('the banner (spec §12, D-084 items 6–8)', () => {
     const v = buildStatusPage(
       input({
         sites: [
-          site(TW, 'Bangkok Airways – Taiwan', { lastRoundAt: bkk('2026-09-25T10:00:00') }),
+          site(TW, 'Bangkok Airways – Taiwan', { lastCheckedAt: bkk('2026-09-25T10:00:00') }),
           site(CN, 'Bangkok Airways – China'),
         ],
       }),

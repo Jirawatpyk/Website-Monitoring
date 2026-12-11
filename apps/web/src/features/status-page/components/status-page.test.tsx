@@ -1,12 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { Trigger } from '@dxt/shared';
 import { buildStatusPage, type StatusInput, type StatusSiteRow } from '../model';
 import type { FigureIncident } from '@/features/reports/server';
 import { StatusPage } from './status-page';
 
+const refresh = vi.fn();
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), refresh }),
   usePathname: () => '/status/acme',
 }));
 
@@ -22,7 +23,7 @@ const site = (over: Partial<StatusSiteRow> = {}): StatusSiteRow => ({
   monitoringStartedAt: bkk('2026-01-01T00:00:00'),
   host: 'shop.acme.example',
   status: 'ok',
-  lastRoundAt: bkk('2026-09-25T10:06:30'),
+  lastCheckedAt: bkk('2026-09-25T10:06:30'),
   ...over,
 });
 
@@ -55,6 +56,13 @@ function page(over: Partial<StatusInput> = {}) {
 }
 
 const banner = () => screen.getAllByRole('heading', { level: 2 })[0]!;
+
+// The page compares the clock with when it was built (an open tab goes stale): the clock is NOW.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => vi.useRealTimers());
 
 /** Spec §12, one row each (Done-when 1). */
 describe('spec §12 mapping, rendered', () => {
@@ -148,7 +156,7 @@ describe('spec §12 mapping, rendered', () => {
 
 describe('stale data (> 5 min): the neutral message and nothing green (Done-when 1)', () => {
   it('a Tier 1 site 6 min old', () => {
-    const { container } = page({ sites: [site({ lastRoundAt: bkk('2026-09-25T10:01:00') })] });
+    const { container } = page({ sites: [site({ lastCheckedAt: bkk('2026-09-25T10:01:00') })] });
     expect(banner()).toHaveTextContent('Live status temporarily unavailable');
     expect(screen.getAllByText('Last confirmed Fri 25 Sep 10:01 (UTC+7)').length).toBeGreaterThan(0);
     expect(screen.queryByText('All websites are operational')).toBeNull();
@@ -163,7 +171,7 @@ describe('stale data (> 5 min): the neutral message and nothing green (Done-when
   });
 
   it('a Tier 3 site 6 min old is still live (its checks are 5 min apart)', () => {
-    page({ sites: [site({ tier: 3, lastRoundAt: bkk('2026-09-25T10:01:00') })] });
+    page({ sites: [site({ tier: 3, lastCheckedAt: bkk('2026-09-25T10:01:00') })] });
     expect(banner()).toHaveTextContent('All websites are operational');
   });
 });
@@ -210,6 +218,25 @@ describe('the day bars (desktop)', () => {
     page({ incidents: [{ ...past, rootCause: 'db-02 kernel panic' }] });
     expect(screen.getAllByText(/Visitors couldn’t reach the website/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/kernel panic/)).toBeNull();
+  });
+});
+
+describe('an open tab (D-084 item 6)', () => {
+  it('asks for a fresh copy every minute, and without one for 5 min shows the stale state', () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: NOW });
+    {
+      const { container } = page();
+      expect(banner()).toHaveTextContent('All websites are operational');
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(refresh).toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(5 * 60_000));
+      expect(banner()).toHaveTextContent('Live status temporarily unavailable');
+      expect(container.querySelector('.bg-alert-success-bg')).toBeNull();
+      expect(screen.queryAllByText('Operational', { selector: '.aura-badge *, .aura-badge' })).toHaveLength(
+        0,
+      );
+    }
   });
 });
 

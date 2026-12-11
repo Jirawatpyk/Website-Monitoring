@@ -4,8 +4,8 @@ import type { DbClient } from '@dxt/db';
 import { isSweepStale } from '@dxt/engine';
 import type { ClientLang, Tier } from '@dxt/shared';
 import { maintenanceSpansBySite } from '@/features/sites/server';
-import { loadIncidents, loadStopped } from '@/features/reports/server';
-import { bangkokWindow } from '@dxt/engine';
+import { loadIncidents } from '@/features/reports/server';
+import { bangkokWindow, type Span } from '@dxt/engine';
 import type { StatusInput, StatusSiteRow } from './model';
 
 /**
@@ -49,6 +49,29 @@ export async function loadStatusClient(db: DbClient, slug: string): Promise<Stat
   return clientSchema.parse(data);
 }
 
+/** When monitoring was stopped on these sites (D-073 item 12), read for these sites only. */
+async function loadStoppedOf(
+  db: DbClient,
+  ids: string[],
+  from: Date,
+  to: Date,
+): Promise<Map<string, Span[]>> {
+  const rows = must(
+    await db.rpc('status_page_stopped_spans', {
+      p_site_ids: ids,
+      p_from: from.toISOString(),
+      p_to: to.toISOString(),
+    }),
+    'status_page_stopped_spans',
+  );
+  const out = new Map<string, Span[]>();
+  for (const r of rows ?? []) {
+    const span = { start: new Date(r.stopped_at), end: r.started_at ? new Date(r.started_at) : to };
+    out.set(r.site_id, [...(out.get(r.site_id) ?? []), span]);
+  }
+  return out;
+}
+
 function hostOf(url: string | null): string | null {
   if (!url) return null;
   try {
@@ -70,18 +93,16 @@ export async function loadStatusInput(
   const mine = new Set(ids);
   const [status, incidents, maintenance, stopped, beats, locations] = await Promise.all([
     ids.length
-      ? db.from('site_status').select('site_id, status, last_round_at').in('site_id', ids)
+      ? db.from('site_status').select('site_id, status, last_evaluated_at').in('site_id', ids)
       : Promise.resolve({ data: [], error: null }),
     ids.length ? loadIncidents(db, ids, from, now) : Promise.resolve([]),
     ids.length ? maintenanceSpansBySite(db, ids, from) : Promise.resolve(new Map()),
-    ids.length ? loadStopped(db, from, now) : Promise.resolve(new Map()),
+    ids.length ? loadStoppedOf(db, ids, from, now) : Promise.resolve(new Map<string, Span[]>()),
     db.from('agent_heartbeats').select('last_seen_at').eq('name', 'engine-sweep').maybeSingle(),
     db.from('probe_locations').select('code').eq('is_active', true),
   ]);
   const statusRows = must(status, 'site_status') ?? [];
   const byId = new Map(statusRows.map((r) => [r.site_id, r] as const));
-  // site_stopped_spans reads every site: keep only this client's before anything else sees it.
-  const stoppedMine = new Map([...stopped].filter(([id]) => mine.has(id)));
   const sweepAt = must(beats, 'agent_heartbeats')?.last_seen_at ?? null;
 
   const sites: StatusSiteRow[] = client.sites.map((s) => {
@@ -94,7 +115,7 @@ export async function loadStatusInput(
       monitoringStartedAt: new Date(started),
       host: hostOf(s.url),
       status: (st?.status as StatusSiteRow['status']) ?? null,
-      lastRoundAt: st?.last_round_at ? new Date(st.last_round_at) : null,
+      lastCheckedAt: st?.last_evaluated_at ? new Date(st.last_evaluated_at) : null,
     };
   });
 
@@ -105,7 +126,7 @@ export async function loadStatusInput(
     sites,
     incidents: incidents.filter((i) => mine.has(i.siteId)),
     maintenance,
-    stopped: stoppedMine,
+    stopped,
     engineFault: isSweepStale(sweepAt ? new Date(sweepAt) : null, now),
     locations: (must(locations, 'probe_locations') ?? []).map((l) => l.code),
   };

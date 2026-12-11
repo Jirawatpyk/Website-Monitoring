@@ -3,7 +3,7 @@
 -- and the per-IP counter (status_page_hit).
 begin;
 \ir _helpers.psql
-select plan(28);
+select plan(31);
 
 -- ── Fixtures (as postgres) ───────────────────────────────────────────────
 select tests.clear_sites();
@@ -108,6 +108,23 @@ select is(public.set_client_status_page('00000000-0000-0000-0000-0000000000c2', 
 reset role;
 set local role service_role;
 select is(public.status_page_client('other'), null, 'and the old address is gone');
+
+-- ── status_page_stopped_spans: only the sites asked for ──────────────────
+reset role;
+update public.sites set is_active = false where id in ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b1');
+set local role service_role;
+select results_eq(
+  $$select site_id::text from public.status_page_stopped_spans('{00000000-0000-0000-0000-0000000000a1}', now() - interval '1 day', now() + interval '1 day')$$,
+  $$values ('00000000-0000-0000-0000-0000000000a1')$$, 'a stop on Acme''s site is read; Other''s stop is not');
+reset role;
+select tests.authenticate_as(pg_temp.uid('tao'));
+select throws_ok($$select * from public.status_page_stopped_spans('{}', now(), now())$$, '42501', null,
+  'a signed-in session can''t call it');
+reset role;
+select tests.as_anon();
+select throws_ok($$select * from public.status_page_stopped_spans('{}', now(), now())$$, '42501', null, 'neither can anon');
+reset role;
+set local role service_role;
 
 -- ── The per-IP counter ───────────────────────────────────────────────────
 select is(public.status_page_hit(repeat('a', 64)), 1, 'the first request of the minute counts 1');

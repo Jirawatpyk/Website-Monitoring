@@ -117,7 +117,7 @@ export async function loadIncidents(
 }
 
 /** When monitoring was stopped (D-073 item 12); an open stop runs past `to`. */
-export async function loadStopped(db: DbClient, from: Date, to: Date): Promise<Map<string, Span[]>> {
+async function loadStopped(db: DbClient, from: Date, to: Date): Promise<Map<string, Span[]>> {
   const rows = must(
     await db.rpc('site_stopped_spans', { p_from: from.toISOString(), p_to: to.toISOString() }),
     'site_stopped_spans',
