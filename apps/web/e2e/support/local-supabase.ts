@@ -623,3 +623,12 @@ export async function ensureRotation(emails: string[]): Promise<string[]> {
   });
   return ids;
 }
+
+/** Give a seeded client a status page address, or take it down with null (S21, D-084). */
+export async function setStatusSlug(clientName: string, slug: string | null): Promise<void> {
+  await admin(`/rest/v1/clients?name=eq.${encodeURIComponent(clientName)}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ status_slug: slug }),
+  });
+}
