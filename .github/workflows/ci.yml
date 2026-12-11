@@ -14,8 +14,10 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Pinned, not ubuntu-latest: the ubuntu-26.04 image of 7 Dec 2026 lacks the fonts
+  # `playwright install --with-deps` asks apt for, so `check` failed at random (retro 10 Dec 2026).
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       # Placeholders so the build and signed-out e2e checks run without a database. Never real keys.
@@ -67,7 +69,7 @@ jobs:
   # signed-in e2e flows (Google can't be scripted, so test users sign in with a password on this
   # local stack only) run against it.
   db:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
@@ -128,7 +130,7 @@ jobs:
   migrate-production:
     needs: [check, db]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
       group: migrate-production
