@@ -180,8 +180,11 @@ function openOf(inc: FigureIncident | undefined, causes: readonly CauseChange[] 
   const drop = [...drops].reverse().find((e) => e.end === null) ?? null;
   const current = causes.at(-1)!;
   if (!drop) return { trigger: current.trigger, startedAt: null };
-  const startedAt =
-    drop.severity === 'down' ? drop.start : new Date(Math.max(drop.start.getTime(), current.at.getTime()));
+  // The drop's first failed check, as the day cells count it — not the moment the cause was confirmed
+  // (/verify 11 Dec: "Started 18:09" beside "3 min so far" from 18:06). Only a later change of cause
+  // (an internal PROBLEM turning slow) starts the client's clock at that change.
+  const changed = causes.length > 1 && current.at.getTime() > drop.start.getTime();
+  const startedAt = drop.severity === 'down' || !changed ? drop.start : current.at;
   return { trigger: current.trigger, startedAt };
 }
 

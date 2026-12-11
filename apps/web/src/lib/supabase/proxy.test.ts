@@ -60,6 +60,27 @@ describe('updateSession (auth proxy)', () => {
     expect(response.status).toBe(429);
   });
 
+  it.each(['POST', 'PUT', 'DELETE'])(
+    'the status page refuses %s with 405 before counting',
+    async (method) => {
+      const rateLimit = vi.fn();
+      const response = await updateSession(new NextRequest('http://localhost:3500/status/acme', { method }), {
+        rateLimit,
+      });
+      expect(response.status).toBe(405);
+      expect(response.headers.get('allow')).toBe('GET, HEAD');
+      expect(rateLimit).not.toHaveBeenCalled();
+    },
+  );
+
+  it('HEAD on the status page is counted like GET', async () => {
+    const rateLimit = vi.fn().mockResolvedValue(null);
+    await updateSession(new NextRequest('http://localhost:3500/status/acme', { method: 'HEAD' }), {
+      rateLimit,
+    });
+    expect(rateLimit).toHaveBeenCalledOnce();
+  });
+
   it('a page that only starts with "status" is not the status page', async () => {
     signedInAs(null);
     const rateLimit = vi.fn();

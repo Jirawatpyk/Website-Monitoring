@@ -129,6 +129,30 @@ describe('the banner (spec §12, D-084 items 6–8)', () => {
     expect(v.windows[90].sites[0]!.stateLabel).toBe('Degraded');
   });
 
+  it('Degraded starts at the first slow check, as the day cell counts it, not at the confirm (/verify 11 Dec)', () => {
+    const slow = incident(TW, 'problem', 'slow', '2026-09-25T09:47:00', null, {
+      events: [{ type: 'detected', at: at('2026-09-25T09:50:00'), payload: { trigger: 'slow' } }],
+    });
+    const v = buildStatusPage(
+      input({ sites: [site(TW, 'Bangkok Airways – Taiwan', { status: 'problem' })], incidents: [slow] }),
+    );
+    expect(v.banner.lines[0]).toMatch(/^Started Fri 25 Sep 09:47 · 20 min so far/);
+  });
+
+  it('an internal PROBLEM that turns slow starts the client’s clock at the change', () => {
+    const turned = incident(TW, 'problem', 'keyword', '2026-09-25T09:00:00', null, {
+      events: [
+        { type: 'detected', at: at('2026-09-25T09:00:00'), payload: { trigger: 'keyword' } },
+        { type: 'new_cause', at: at('2026-09-25T09:57:00'), payload: { trigger: 'slow', was: 'keyword' } },
+      ],
+    });
+    const v = buildStatusPage(
+      input({ sites: [site(TW, 'Bangkok Airways – Taiwan', { status: 'problem' })], incidents: [turned] }),
+    );
+    expect(v.banner.title).toBe('Degraded performance · Bangkok Airways – Taiwan');
+    expect(v.banner.lines[0]).toMatch(/^Started Fri 25 Sep 09:57 · 10 min so far/);
+  });
+
   it('stale: neutral, Last confirmed, every site "No live data", today a no-data cell, nothing green', () => {
     const v = buildStatusPage(
       input({

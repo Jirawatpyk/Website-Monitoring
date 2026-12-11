@@ -18,6 +18,14 @@ export async function updateSession(request: NextRequest, deps: { rateLimit?: ty
   // The public client status page (S21, D-084): no session to refresh — staff cookies aren't read
   // here — and 60 requests a minute per IP, counted before the page reads anything.
   if (isStatusPage(request.nextUrl.pathname)) {
+    // A page to read and nothing else: the page has no Server Action, so any other method is refused here,
+    // before it costs a count or a read (/verify 11 Dec: a POST re-rendered the page).
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new NextResponse(null, {
+        status: 405,
+        headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' },
+      });
+    }
     const limited = await (deps.rateLimit ?? statusRateLimit)(request.headers);
     return limited ?? NextResponse.next({ request });
   }
