@@ -96,7 +96,7 @@
 }
 
 .dxt-sw {
-  width: calc(var(--spacing) * 2);
+  width: calc(var(--spacing) * 1.5);
   flex-shrink: 0;
   display: inline-block;
 }
@@ -128,5 +128,11 @@
   .dxt-day-btn .dxt-day,
   .dxt-strip .dxt-day {
     transition: filter 120ms ease;
+  }
+}
+
+@media (min-width: 1024px) {
+  .dxt-sw {
+    width: calc(var(--spacing) * 2);
   }
 }

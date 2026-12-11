@@ -273,6 +273,22 @@ describe('Thai (D-084 item 10)', () => {
   });
 });
 
+describe('an open tab that expires (D-084 item 6)', () => {
+  it('says the OLDEST site check as Last confirmed, not the newest', () => {
+    const v = buildStatusPage(
+      input({
+        sites: [
+          site(TW, 'Bangkok Airways – Taiwan', { lastCheckedAt: bkk('2026-09-25T10:06:30') }),
+          site(CN, 'Bangkok Airways – China', { lastCheckedAt: bkk('2026-09-25T10:04:00') }),
+        ],
+      }),
+    );
+    expect(v.banner.kind).toBe('operational');
+    expect(v.labels.expiredLines[0]).toBe('Last confirmed Fri 25 Sep 10:04 (UTC+7)');
+    expect(v.labels.expiredTodayNote).toBe('No fresh results since 10:04');
+  });
+});
+
 describe('both windows (D-084 item 10: desktop opens on 90 days, the phone on 30)', () => {
   it('30 days has 30 cells and its own words', () => {
     const v = buildStatusPage(input());

@@ -10,13 +10,15 @@ import { IconCircleDotDashed } from '@jirawatpyk/aura-react/icons';
  * page; both languages (the client isn't known here) and no link into the staff app. It tries again
  * by itself every minute, as the open page does (spec-checker; no board, D-084 item 13).
  */
-export default function StatusError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function StatusError({ retry }: { error: unknown; retry: () => void }) {
+  // retry() re-fetches the page; reset() would only re-render the same failure (Next 16).
   useEffect(() => {
-    const id = setInterval(reset, 60_000);
+    const id = setInterval(retry, 60_000);
     return () => clearInterval(id);
-  }, [reset]);
+  }, [retry]);
   return (
     <main className="mx-auto box-border flex min-h-dvh w-full max-w-xl flex-col justify-center px-4 py-12">
+      <h1 className="sr-only">Live status temporarily unavailable</h1>
       <EmptyState
         bordered
         icon={<IconCircleDotDashed />}

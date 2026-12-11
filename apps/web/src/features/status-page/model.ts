@@ -230,6 +230,9 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
     };
   });
   const banner = statusBanner(nowRows, { now, engineFault: isSweepStale(input.sweepAt, now) });
+  // What an open tab says once it expires: the oldest site's last check (D-084 item 6), as the server's stale state.
+  const checks = nowRows.map((r) => r.lastCheckedAt?.getTime()).filter((t): t is number => t !== undefined);
+  const oldestCheck = checks.length ? new Date(Math.min(...checks)) : null;
   const stale = banner.kind === 'stale';
 
   return {
@@ -241,13 +244,10 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
       title: w.title,
       eyebrow: w.eyebrow,
       staleTitle: w.banner.stale,
-      expiredLines: [
-        banner.lastCheckedAt ? w.lastConfirmed(stamp(banner.lastCheckedAt, lang, w)) : '',
-        w.staleBody,
-      ].filter(Boolean),
-      expiredTodayNote: w.noFreshSince(
-        banner.lastCheckedAt ? formatClientTime(banner.lastCheckedAt, lang) : '—',
+      expiredLines: [oldestCheck ? w.lastConfirmed(stamp(oldestCheck, lang, w)) : '', w.staleBody].filter(
+        Boolean,
       ),
+      expiredTodayNote: w.noFreshSince(oldestCheck ? formatClientTime(oldestCheck, lang) : '—'),
       noLiveData: w.states.no_data,
       show: w.show,
       daysList: w.daysList,
@@ -295,7 +295,8 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
           state: w.day.none,
           body: null,
           note: w.noFreshSince(since),
-          aria: `${today.date} · ${w.day.none}`,
+          aria: `${today.short} · ${w.day.none}`,
+          eventful: today.maintenance,
         };
       }
       const uptimeValue = report.uptime === null ? null : formatPercent(report.uptime);

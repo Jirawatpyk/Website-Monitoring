@@ -78,7 +78,7 @@ export function StatusPage({ view }: { view: StatusPageView }) {
           <div className="hidden flex-col gap-7 lg:flex">
             <Windowed view={view} initial={90} phone={false} expired={expired} />
           </div>
-          <div className="flex flex-col gap-4 lg:hidden">
+          <div className="flex flex-col gap-4 md:gap-7 lg:hidden">
             <Windowed view={view} initial={30} phone expired={expired} />
           </div>
           <Footer view={view} />
@@ -232,6 +232,7 @@ function Windowed({
                   body: null,
                   note: view.labels.expiredTodayNote,
                   aria: `${d.short} · ${view.labels.legend.none}`,
+                  eventful: d.maintenance,
                 }
               : d,
           ),
@@ -264,7 +265,9 @@ function Windowed({
           </div>
           {control}
         </div>
-        <div className="rounded-aura-card-radius border border-border-default bg-bg-surface">
+        <div
+          className={`border border-border-default bg-bg-surface ${phone ? 'rounded-aura-lg' : 'rounded-aura-card-radius'}`}
+        >
           {win.sites.map((s) =>
             phone ? (
               <PhoneSite key={`${s.key}-${days}`} site={s} win={win} view={view} />
@@ -507,6 +510,7 @@ function PhoneSite({ site, win, view }: { site: SiteView; win: WindowView; view:
         onClose={() => setOpen(false)}
         finalFocus={strip}
         size="sm"
+        lang={view.lang}
         title={site.name}
         description={words.sub}
       >
@@ -519,7 +523,6 @@ function PhoneSite({ site, win, view }: { site: SiteView; win: WindowView; view:
             ]}
             value={filter}
             onChange={(v) => setFilter(v === 'all' ? 'all' : 'events')}
-            fullWidth
             touchHeight="always"
           />
           {shown.length === 0 ? (
@@ -532,7 +535,7 @@ function PhoneSite({ site, win, view }: { site: SiteView; win: WindowView; view:
               {shown.map((d, i) => (
                 <li key={i} className="flex min-h-11 gap-2.5 border-t border-border-subtle py-2.5">
                   <span className="dxt-sw flex items-start pt-1">
-                    <DayBar d={d} x={false} className="h-3.5" />
+                    <DayBar d={d} x={false} className="h-4" />
                   </span>
                   <span className="flex min-w-0 grow flex-col gap-0.5 leading-snug">
                     <span className="flex flex-wrap items-baseline justify-between gap-x-2">
@@ -564,11 +567,12 @@ function Legend({ view, phone }: { view: StatusPageView; phone: boolean }) {
   );
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-b-aura-card-radius bg-bg-canvas px-4 py-2 text-xs leading-snug text-fg-secondary lg:gap-x-5 lg:gap-y-2 lg:px-6 lg:py-3">
-      {swatch('ok', false, 'h-3', legend.ok)}
-      {swatch('degraded', false, 'h-4', legend.degraded)}
-      {swatch('outage', false, 'h-5', legend.outage)}
-      {swatch('ok', true, 'h-3', legend.maintenance)}
-      {swatch('none', false, 'h-3', legend.none)}
+      {/* the phone board's swatches are 10 / 13 / 16 px, the desktop's 12 / 16 / 20 */}
+      {swatch('ok', false, 'h-2.5 lg:h-3', legend.ok)}
+      {swatch('degraded', false, 'h-3.25 lg:h-4', legend.degraded)}
+      {swatch('outage', false, 'h-4 lg:h-5', legend.outage)}
+      {swatch('ok', true, 'h-2.5 lg:h-3', legend.maintenance)}
+      {swatch('none', false, 'h-2.5 lg:h-3', legend.none)}
       {phone ? (
         <span className="w-full">{view.labels.legendNoteTouch}</span>
       ) : (
@@ -623,7 +627,7 @@ function PastIncidents({
                 <span className="text-sm font-semibold leading-snug md:hidden">{e.sites}</span>
                 <p className="m-0 text-xs leading-relaxed md:text-sm">
                   <span className="font-semibold">{e.status}</span> —{' '}
-                  <span className="text-fg-secondary">{e.body}</span>
+                  <span className="text-fg-secondary lg:text-fg-primary">{e.body}</span>
                 </p>
               </li>
             );

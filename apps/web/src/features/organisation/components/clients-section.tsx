@@ -243,15 +243,23 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
 function StatusPageCellOf({ row, onEdit }: { row: ClientRow; onEdit: () => void }) {
   const cell = row.statusPage;
   if (!cell) return null;
-  if (cell.kind === 'internal') return <span className="text-fg-secondary">Internal — none</span>;
+  if (cell.kind === 'internal')
+    return <span className="font-mono text-xs text-fg-secondary">Internal — none</span>;
   return (
     <span className="flex min-w-0 items-center justify-between gap-2">
       {cell.kind === 'set' ? (
-        <a href={cell.path} target="_blank" rel="noreferrer" className="font-mono text-xs break-all">
-          {cell.path}
+        <a
+          href={cell.path}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={cell.path}
+          title={cell.path}
+          className="truncate font-mono text-xs"
+        >
+          {cell.slug}
         </a>
       ) : (
-        <span className="text-fg-secondary">Not set up</span>
+        <span className="font-mono text-xs text-fg-secondary">Not set up</span>
       )}
       <IconButton
         icon={<IconPencil />}

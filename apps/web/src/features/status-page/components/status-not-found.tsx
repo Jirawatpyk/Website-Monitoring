@@ -9,6 +9,7 @@ import { IconSearch } from '@jirawatpyk/aura-react/icons';
 export function StatusNotFound() {
   return (
     <main className="mx-auto box-border flex min-h-dvh w-full max-w-xl flex-col justify-center px-4 py-12">
+      <h1 className="sr-only">There’s no status page at this address</h1>
       <EmptyState
         bordered
         icon={<IconSearch />}
