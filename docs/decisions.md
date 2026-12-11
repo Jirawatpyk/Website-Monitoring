@@ -113,8 +113,8 @@ Decisions that settle a conflict between the PRD and the design spec, a conflict
 8. **Banner order:** stale, then outage, then degraded, then maintenance, then "All websites are operational".
 9. **History** is worked out as the monthly report does (D-073): the same outage / degraded split, minutes, maintenance and stopped stretches, on a rolling window of the last 30 or 90 Bangkok days (today so far). A DOWN later resolved as "False alarm (monitor)" leaves the history and the uptime; while it is open it shows as an Outage. Outage cells are `--aura-red-600` with a white × (D-073 item 15).
 10. **Page details:**
-    - Desktop opens on 90 days and the phone on 30, as the boards draw. The window and the language are links (`?days=30`, `?lang=th`). The language defaults to the client's.
-    - The header has the client name and "Website status", no logo (there is no logo storage).
+    - Desktop opens on 90 days and the phone on 30, as the boards draw. Both windows are worked out from one 90-day read, so the switch needs no reload (amended in the build; there is no `?days=`). The language is a link (`?lang=th`) and defaults to the client's.
+    - The desktop header has the client name and "Website status", no logo (there is no logo storage). The phone's header keeps only the language; the board's eyebrow and client name sit under it.
     - "Last checked" is the newest round, with its date. The cadence line ("every minute from Bangkok, Singapore and Tokyo") is worked out from the sites' tiers and the active locations.
     - Under each site name: its primary monitor's host.
     - `noindex` for search engines.
@@ -126,6 +126,12 @@ Decisions that settle a conflict between the PRD and the design spec, a conflict
     - Regional — "Slower loading in one region" / "Slower loading for visitors in one region. The site stayed available throughout."
     - Intermittent — "Short interruptions" / "Some visitors saw short, repeated interruptions. The site was available most of the time."
     - Planned maintenance — "Planned work" / "Planned work on the website. Not counted in uptime." (The board's "announced in advance" isn't promised: there are no subscriber emails yet.)
+    - Degraded now (banner, no board): "Degraded performance · <sites>" / "Some pages are slower than usual right now. The website is still available."
+13. **Built without a board (Claude, `/frontend-design`; spec-checker checks them):**
+    - Past incidents list what has ended; what is going on now is in the banner. A past card reads as the board: "Resolved — <body>" ("Completed" for maintenance).
+    - The 404: "There’s no status page at this address" / "Check the link you were sent, or ask your account manager for it.", with the Thai line under it (an unknown address has no client language), and no link into the staff app.
+    - The 429 is a short plain-text answer in both languages: "Too many requests — please try again in a minute."
+    - Organisation › Clients: the Status page column ("Not set up", the address as a link, "Internal — none") and an Admin's pencil opening "Status page · <client>": the address (suggested from the client's name), what the page shows and never shows, and "Take down…" with a second step. No change note: the clients row trigger writes the audit row.
 
 ## D-083 — How client reports are sent (S20b)
 
