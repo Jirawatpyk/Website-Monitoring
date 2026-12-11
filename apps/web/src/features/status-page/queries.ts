@@ -1,7 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
 import type { DbClient } from '@dxt/db';
-import { isSweepStale } from '@dxt/engine';
 import type { ClientLang, Tier } from '@dxt/shared';
 import { maintenanceSpansBySite } from '@/features/sites/server';
 import { loadIncidents } from '@/features/reports/server';
@@ -127,7 +126,7 @@ export async function loadStatusInput(
     incidents: incidents.filter((i) => mine.has(i.siteId)),
     maintenance,
     stopped,
-    engineFault: isSweepStale(sweepAt ? new Date(sweepAt) : null, now),
+    sweepAt: sweepAt ? new Date(sweepAt) : null,
     locations: (must(locations, 'probe_locations') ?? []).map((l) => l.code),
   };
 }

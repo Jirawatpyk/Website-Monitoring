@@ -27,10 +27,22 @@ export function clientIp(headers: Headers): string | null {
 
 /** What is counted: an IPv4 address, or an IPv6 address's /64 (one host gets a whole /64). */
 export function ipBucket(ip: string): string {
-  if (!ip.includes(':')) return ip;
-  const [head = ''] = ip.toLowerCase().split('::');
-  const groups = head.split(':').filter(Boolean);
-  return `${groups.slice(0, 4).join(':')}::/64`;
+  const a = ip
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .split('%')[0]!;
+  if (!a.includes(':')) return a;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a);
+  if (mapped) return mapped[1]!;
+  const [head = '', tail] = a.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups =
+    tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
+  return `${groups
+    .slice(0, 4)
+    .map((g) => parseInt(g || '0', 16).toString(16))
+    .join(':')}::/64`;
 }
 
 export async function ipKey(ip: string, secret: string): Promise<string> {

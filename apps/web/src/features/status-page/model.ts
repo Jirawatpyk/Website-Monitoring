@@ -1,5 +1,6 @@
 import {
   bangkokWindow,
+  isSweepStale,
   publicStateOf,
   siteMonth,
   statusBanner,
@@ -55,7 +56,8 @@ export interface StatusInput {
   incidents: readonly FigureIncident[];
   maintenance: ReadonlyMap<string, readonly Span[]>;
   stopped: ReadonlyMap<string, readonly Span[]>;
-  engineFault: boolean;
+  /** The engine cron's last beat: a fault is judged with the request's own time (it may come from the 20 s keep). */
+  sweepAt: Date | null;
   /** Active probe locations ("BKK", "SIN", "TYO"). */
   locations: readonly string[];
 }
@@ -227,7 +229,7 @@ export function buildStatusPage(input: StatusInput): StatusPageView {
       lastCheckedAt: s.lastCheckedAt,
     };
   });
-  const banner = statusBanner(nowRows, { now, engineFault: input.engineFault });
+  const banner = statusBanner(nowRows, { now, engineFault: isSweepStale(input.sweepAt, now) });
   const stale = banner.kind === 'stale';
 
   return {

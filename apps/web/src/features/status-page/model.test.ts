@@ -56,7 +56,7 @@ function input(over: Partial<StatusInput> = {}): StatusInput {
     incidents: [],
     maintenance: new Map(),
     stopped: new Map(),
-    engineFault: false,
+    sweepAt: null,
     locations: ['BKK', 'SIN', 'TYO'],
     ...over,
   };

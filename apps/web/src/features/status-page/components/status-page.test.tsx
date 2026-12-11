@@ -48,7 +48,7 @@ function page(over: Partial<StatusInput> = {}) {
     incidents: [],
     maintenance: new Map(),
     stopped: new Map(),
-    engineFault: false,
+    sweepAt: null,
     locations: ['BKK', 'SIN', 'TYO'],
     ...over,
   };
@@ -166,7 +166,7 @@ describe('stale data (> 5 min): the neutral message and nothing green (Done-when
   });
 
   it('a monitor fault (the engine’s heartbeat missing) is stale too', () => {
-    page({ engineFault: true });
+    page({ sweepAt: new Date(NOW.getTime() - 10 * 60_000) });
     expect(banner()).toHaveTextContent('Live status temporarily unavailable');
   });
 

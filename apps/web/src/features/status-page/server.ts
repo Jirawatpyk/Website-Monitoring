@@ -16,7 +16,8 @@ export const statusClient = cache((slug: string) => loadStatusClient(serviceDb()
  * the open tab's one-minute refresh.
  */
 const INPUT_TTL_MS = 20_000;
-const inputs = new Map<string, { at: number; input: Omit<StatusInput, 'now' | 'lang'> }>();
+type Rows = Omit<StatusInput, 'now' | 'lang'>;
+const inputs = new Map<string, { at: number; rows: Promise<Rows> }>();
 
 export function forgetStatusInputs(): void {
   inputs.clear();
@@ -33,10 +34,15 @@ export async function loadStatusPage(
   const lang = statusParams(params, client.language);
   let hit = inputs.get(client.id);
   if (!hit || now.getTime() - hit.at > INPUT_TTL_MS || now.getTime() < hit.at) {
-    const { now: _now, lang: _lang, ...rows } = await loadStatusInput(serviceDb(), client, now, lang);
-    hit = { at: now.getTime(), input: rows };
+    // The promise is kept, so requests arriving together share one load (security re-review);
+    // a failed load is dropped at once, so the next request tries again.
+    const rows = loadStatusInput(serviceDb(), client, now, lang).then(({ now: _n, lang: _l, ...r }) => r);
+    hit = { at: now.getTime(), rows };
     if (inputs.size > 200) inputs.clear();
     inputs.set(client.id, hit);
+    rows.catch(() => {
+      if (inputs.get(client.id) === hit) inputs.delete(client.id);
+    });
   }
-  return buildStatusPage({ ...hit.input, now, lang });
+  return buildStatusPage({ ...(await hit.rows), now, lang });
 }
