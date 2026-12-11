@@ -1,0 +1,290 @@
+import { describe, expect, it } from 'vitest';
+import type { Trigger } from '@dxt/shared';
+import { buildStatusPage, statusParams, type StatusInput, type StatusSiteRow } from './model';
+import type { FigureIncident } from '@/features/reports/server';
+
+/** Bangkok wall clock → UTC (UTC+7). */
+const bkk = (iso: string) => new Date(new Date(`${iso}Z`).getTime() - 7 * 3_600_000);
+const at = (iso: string) => bkk(iso).toISOString();
+const NOW = bkk('2026-09-25T10:07:00');
+
+const TW = 'b1000000-0000-4000-8000-000000000001';
+const CN = 'b1000000-0000-4000-8000-000000000002';
+
+const site = (id: string, name: string, over: Partial<StatusSiteRow> = {}): StatusSiteRow => ({
+  id,
+  name,
+  tier: 1,
+  monitoringStartedAt: bkk('2026-01-01T00:00:00'),
+  host: name.includes('Taiwan') ? 'www.bangkokair.example' : 'cn.bangkokair.example',
+  status: 'ok',
+  lastRoundAt: bkk('2026-09-25T10:06:30'),
+  ...over,
+});
+
+let n = 100;
+function incident(
+  siteId: string,
+  severity: 'down' | 'problem',
+  trigger: Trigger,
+  start: string,
+  end: string | null,
+  over: Partial<FigureIncident> = {},
+): FigureIncident {
+  const events = [{ type: 'detected', at: at(start), payload: { trigger } }];
+  if (end) events.push({ type: 'recovered', at: at(end), payload: {} as never });
+  return {
+    siteId,
+    number: n++,
+    severity,
+    trigger,
+    startedAt: at(start),
+    resolvedAt: end ? at(end) : null,
+    rootCauseCategory: 'hosting',
+    rootCause: 'Kernel panic on db-02 after the 03:30 cron — internal',
+    events,
+    ...over,
+  };
+}
+
+function input(over: Partial<StatusInput> = {}): StatusInput {
+  return {
+    now: NOW,
+    days: 90,
+    lang: 'en',
+    clientName: 'Bangkok Airways',
+    sites: [site(TW, 'Bangkok Airways – Taiwan'), site(CN, 'Bangkok Airways – China')],
+    incidents: [],
+    maintenance: new Map(),
+    stopped: new Map(),
+    engineFault: false,
+    locations: ['BKK', 'SIN', 'TYO'],
+    ...over,
+  };
+}
+
+describe('the banner (spec §12, D-084 items 6–8)', () => {
+  it('all operational: green words, Last checked with the date, the cadence worked out', () => {
+    const v = buildStatusPage(input());
+    expect(v.banner).toEqual({
+      kind: 'operational',
+      title: 'All websites are operational',
+      lines: ['Last checked Fri 25 Sep 10:06 (UTC+7) · every minute from Bangkok, Singapore and Tokyo'],
+    });
+    expect(v.sites.map((s) => s.stateLabel)).toEqual(['Operational', 'Operational']);
+  });
+
+  it('mixed tiers and a missing location change the cadence line', () => {
+    const v = buildStatusPage(
+      input({ sites: [site(TW, 'A', { tier: 1 }), site(CN, 'B', { tier: 3 })], locations: ['SIN', 'BKK'] }),
+    );
+    expect(v.banner.lines[0]).toContain('every 1–5 minutes from Bangkok and Singapore');
+  });
+
+  it('an outage: named, started, minutes so far, the generic line — no staff text', () => {
+    const v = buildStatusPage(
+      input({
+        sites: [
+          site(TW, 'Bangkok Airways – Taiwan', { status: 'down' }),
+          site(CN, 'Bangkok Airways – China'),
+        ],
+        incidents: [incident(TW, 'down', 'hard_fail', '2026-09-25T10:00:00', null)],
+      }),
+    );
+    expect(v.banner.title).toBe('Outage · Bangkok Airways – Taiwan');
+    expect(v.banner.lines[0]).toBe(
+      'Started Fri 25 Sep 10:00 · 7 min so far · Last checked Fri 25 Sep 10:06 (UTC+7)',
+    );
+    expect(v.banner.lines[1]).toBe('Visitors can’t reach the website right now. Our team is working on it.');
+    expect(v.sites[0]!.state).toBe('outage');
+    expect(v.sites[1]!.state).toBe('operational');
+  });
+
+  it('an SSL PROBLEM is internal: the page stays green (§12)', () => {
+    const v = buildStatusPage(
+      input({
+        sites: [
+          site(TW, 'Bangkok Airways – Taiwan', { status: 'problem' }),
+          site(CN, 'Bangkok Airways – China'),
+        ],
+        incidents: [incident(TW, 'problem', 'ssl', '2026-09-24T09:00:00', null)],
+      }),
+    );
+    expect(v.banner.kind).toBe('operational');
+    expect(v.sites[0]!.stateLabel).toBe('Operational');
+    expect(v.events).toEqual([]);
+  });
+
+  it('a slow PROBLEM is Degraded, with its own banner', () => {
+    const v = buildStatusPage(
+      input({
+        sites: [
+          site(TW, 'Bangkok Airways – Taiwan', { status: 'problem' }),
+          site(CN, 'Bangkok Airways – China'),
+        ],
+        incidents: [incident(TW, 'problem', 'slow', '2026-09-25T09:47:00', null)],
+      }),
+    );
+    expect(v.banner.title).toBe('Degraded performance · Bangkok Airways – Taiwan');
+    expect(v.banner.lines[0]).toMatch(/^Started Fri 25 Sep 09:47 · 20 min so far/);
+    expect(v.sites[0]!.stateLabel).toBe('Degraded');
+  });
+
+  it('stale: neutral, Last confirmed, every site "No live data", today a no-data cell, nothing green', () => {
+    const v = buildStatusPage(
+      input({
+        sites: [
+          site(TW, 'Bangkok Airways – Taiwan', { lastRoundAt: bkk('2026-09-25T10:00:00') }),
+          site(CN, 'Bangkok Airways – China'),
+        ],
+      }),
+    );
+    expect(v.banner.kind).toBe('stale');
+    expect(v.banner.title).toBe('Live status temporarily unavailable');
+    expect(v.banner.lines[0]).toBe('Last confirmed Fri 25 Sep 10:00 (UTC+7)');
+    expect(v.sites.every((s) => s.state === 'no_data' && s.stateLabel === 'No live data')).toBe(true);
+    expect(v.sites.every((s) => s.days.at(-1)!.kind === 'none')).toBe(true);
+    expect(v.sites[0]!.days.at(-1)!.note).toBe('No fresh results since 10:00');
+    expect(JSON.stringify(v)).not.toContain('All websites are operational');
+  });
+
+  it('maintenance: the window and the sites not affected, never the staff reason', () => {
+    const v = buildStatusPage(
+      input({
+        sites: [
+          site(TW, 'Bangkok Airways – Taiwan'),
+          site(CN, 'Bangkok Airways – China', { status: 'maintenance' }),
+        ],
+        maintenance: new Map([
+          [CN, [{ start: bkk('2026-09-25T09:00:00'), end: bkk('2026-09-25T12:00:00') }]],
+        ]),
+      }),
+    );
+    expect(v.banner.title).toBe('Planned maintenance in progress');
+    expect(v.banner.lines).toEqual([
+      'Bangkok Airways – China · Fri 25 Sep 09:00 – Fri 25 Sep 12:00 (UTC+7)',
+      'Bangkok Airways – Taiwan is not affected.',
+      'Last checked Fri 25 Sep 10:06 (UTC+7)',
+    ]);
+    expect(v.sites[1]!.stateLabel).toBe('Planned maintenance');
+  });
+});
+
+describe('history: the day bars and past incidents (D-073 rules, D-084 item 9)', () => {
+  const past = [
+    incident(TW, 'down', 'hard_fail', '2026-09-02T03:40:00', '2026-09-02T03:51:00'),
+    incident(TW, 'problem', 'regional', '2026-09-14T10:20:00', '2026-09-14T10:26:00'),
+    incident(TW, 'problem', 'keyword', '2026-09-10T08:00:00', '2026-09-10T09:00:00'),
+    incident(TW, 'down', 'hard_fail', '2026-09-20T01:00:00', '2026-09-20T01:30:00', {
+      rootCauseCategory: 'false_alarm',
+    }),
+  ];
+  const v = buildStatusPage(input({ incidents: past }));
+  const tw = v.sites[0]!;
+  const cell = (d: string) => tw.days.find((x) => x.date === d)!;
+
+  it('an outage day, worded with its minutes and the generic title', () => {
+    expect(cell('Wed 2 Sep')).toMatchObject({
+      kind: 'outage',
+      state: 'Outage · 11 min',
+      body: 'Website unreachable',
+      note: 'Counted in uptime',
+      eventful: true,
+    });
+    expect(cell('Wed 2 Sep').aria).toBe('2 Sep · Outage 11 min');
+  });
+
+  it('a regional PROBLEM is a degraded day', () => {
+    expect(cell('Mon 14 Sep')).toMatchObject({
+      kind: 'degraded',
+      state: 'Degraded · 6 min',
+      body: 'Slower loading in one region',
+      note: 'Site stayed up · not counted in uptime',
+    });
+  });
+
+  it('a keyword PROBLEM leaves no mark (internal), and a false alarm leaves the history', () => {
+    expect(cell('Thu 10 Sep').kind).toBe('ok');
+    expect(cell('Sun 20 Sep').kind).toBe('ok');
+  });
+
+  it('uptime counts the outage only: 11 min over the 90 days', () => {
+    const minutes = 89 * 1440 + (10 * 60 + 7);
+    expect(tw.uptime).toBe(`${(100 * (1 - 11 / minutes)).toFixed(2)}% uptime`);
+  });
+
+  it('past incidents, newest first, generic words, nothing internal', () => {
+    expect(v.events.map((e) => [e.kindLabel, e.when, e.title])).toEqual([
+      ['Degraded', '14 Sep 10:20 · 6 min', 'Slower loading in one region'],
+      ['Outage', '2 Sep 03:40 · 11 min', 'Website unreachable'],
+    ]);
+    expect(v.events[1]!.status).toBe('Resolved');
+  });
+
+  it('the page data carries no incident number, root cause, tier or row id', () => {
+    const json = JSON.stringify(v);
+    expect(json).not.toMatch(/Kernel panic|hosting|INC-|tier/i);
+    expect(json).not.toContain(TW);
+    expect(json).not.toContain('"100"');
+  });
+
+  it('counts the days with events', () => {
+    expect(tw.eventDays).toBe(2);
+    expect(v.sheet[tw.key]!.withEvents).toBe('With events (2)');
+  });
+});
+
+describe('maintenance in the history', () => {
+  it('one window on two sites is one event; the day has the cap and the span', () => {
+    const span = { start: bkk('2026-08-12T22:00:00'), end: bkk('2026-08-13T00:00:00') };
+    const v = buildStatusPage(
+      input({
+        maintenance: new Map([
+          [TW, [span]],
+          [CN, [span]],
+        ]),
+      }),
+    );
+    expect(v.events).toEqual([
+      expect.objectContaining({
+        kind: 'maintenance',
+        sites: 'Bangkok Airways – Taiwan and Bangkok Airways – China',
+        when: '12 Aug 22:00 · 2 h',
+        status: 'Completed',
+        title: 'Planned work',
+      }),
+    ]);
+    const day = v.sites[0]!.days.find((d) => d.date === 'Wed 12 Aug')!;
+    expect(day.maintenance).toBe(true);
+    expect(day.note).toBe('Planned maintenance 22:00–00:00 · not counted in uptime');
+  });
+});
+
+describe('Thai (D-084 item 10)', () => {
+  it('the banner and labels in Thai', () => {
+    const v = buildStatusPage(input({ lang: 'th' }));
+    expect(v.banner.title).toBe('เว็บไซต์ทั้งหมดใช้งานได้ปกติ');
+    expect(v.banner.lines[0]).toBe(
+      'ตรวจสอบล่าสุด ศ. 25 ก.ย. 10:06 น. (UTC+7) · ตรวจทุก 1 นาทีจากกรุงเทพฯ สิงคโปร์ และโตเกียว',
+    );
+    expect(v.labels.footer).toBe('เวลาทั้งหมดเป็นเวลาประเทศไทย (UTC+7)');
+    expect(v.sites[0]!.stateLabel).toBe('ใช้งานได้ปกติ');
+  });
+});
+
+describe('statusParams', () => {
+  it.each([
+    [{}, { days: 90, lang: 'th' }],
+    [
+      { days: '30', lang: 'en' },
+      { days: 30, lang: 'en' },
+    ],
+    [
+      { days: '7', lang: 'fr' },
+      { days: 90, lang: 'th' },
+    ],
+    [{ days: ['30', '90'] }, { days: 30, lang: 'th' }],
+  ] as const)('%j → %j', (p, out) => {
+    expect(statusParams(p, { days: 90, lang: 'th' })).toEqual(out);
+  });
+});

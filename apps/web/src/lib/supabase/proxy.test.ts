@@ -46,6 +46,28 @@ describe('updateSession (auth proxy)', () => {
     expect(response.headers.get('location')).toBeNull();
   });
 
+  it('the status page skips the session and goes through the rate limit (S21, D-084)', async () => {
+    const rateLimit = vi.fn().mockResolvedValue(null);
+    const response = await updateSession(new NextRequest('http://localhost:3500/status/acme'), { rateLimit });
+    expect(response.headers.get('location')).toBeNull();
+    expect(rateLimit).toHaveBeenCalledOnce();
+    expect(auth.getClaims).not.toHaveBeenCalled();
+  });
+
+  it('the status page answers the limiter’s 429', async () => {
+    const rateLimit = vi.fn().mockResolvedValue(new Response('slow down', { status: 429 }));
+    const response = await updateSession(new NextRequest('http://localhost:3500/status/acme'), { rateLimit });
+    expect(response.status).toBe(429);
+  });
+
+  it('a page that only starts with "status" is not the status page', async () => {
+    signedInAs(null);
+    const rateLimit = vi.fn();
+    const response = await updateSession(new NextRequest('http://localhost:3500/statusX'), { rateLimit });
+    expect(rateLimit).not.toHaveBeenCalled();
+    expect(response.status).toBe(307);
+  });
+
   it('lets a company account through', async () => {
     signedInAs('arm@dxt.example');
     const response = await visit('/incidents');
