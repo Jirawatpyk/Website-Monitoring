@@ -134,10 +134,14 @@ Decisions that settle a conflict between the PRD and the design spec, a conflict
     - Planned maintenance — "Planned work" / "Planned work on the website. Not counted in uptime." (The board's "announced in advance" isn't promised: there are no subscriber emails yet.)
     - Degraded now (banner, no board): "Degraded performance · <sites>" / "Some pages are slower than usual right now. The website is still available."
 13. **Built without a board (Claude, `/frontend-design`; spec-checker checks them):**
-    - Past incidents list what has ended; what is going on now is in the banner. A past card reads as the board: "Resolved — <body>" ("Completed" for maintenance).
+    - Past incidents list what has ended; what is going on now is in the banner. A past card reads as the board: "Resolved — <body>" ("Completed" for maintenance). It is one card per incident, shown as soon as the site is back, whether or not staff have closed the incident; when the same incident comes back, its card waits until that spell ends too (its minutes are in the day's cell meanwhile).
     - The 404: "There’s no status page at this address" / "Check the link you were sent, or ask your account manager for it.", with the Thai line under it (an unknown address has no client language), and no link into the staff app.
     - The 429 is a small HTML page in both languages that reloads itself when the minute is over ("Too many requests — please try again in a minute." / "This page reloads by itself."): an open tab whose minute refresh hits the limit gets a full page load from Next, and must come back on its own (code review; it was plain text).
-    - Organisation › Clients: the Status page column ("Not set up", the address as a link, "Internal — none") and an Admin's pencil opening "Status page · <client>": the address (suggested from the client's name), what the page shows and never shows, and "Take down…" with a second step. No change note: the clients row trigger writes the audit row.
+    - Organisation › Clients: the Status page column ("Not set up", the address as a link, "Internal — none") and an Admin's pencil opening "Status page · <client>": the address (suggested from the client's name), what the page shows and never shows, and "Take down…" with a second step. No change note: the clients row trigger writes the audit row. Below xl the AM is a line under the client, not a column: with the new column the table scrolled at 1024 and 820 (`/verify`, 16 Dec).
+    - The maintenance cap is `--aura-fg-secondary` as both boards and the PDF draw it, 4 px below lg and 5 px from lg. In dark, which no board draws, a 1 px surface line parts it from the cell.
+14. **Accepted limits (spec-checker, 11 Dec):**
+    - At 90 days on desktop a day's button is about 7 px wide, under WCAG 2.2's 24 px target. The board draws it so, and 90 targets of 24 px don't fit 880 px. The 30-day switch (28 px) and the keyboard (← →) reach every day.
+    - A client whose sites are all stopped shows the neutral banner over an empty Websites card. Nothing false is shown, and nothing stops an Admin giving such a client a page.
 
 ## D-083 — How client reports are sent (S20b)
 

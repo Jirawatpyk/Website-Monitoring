@@ -6,6 +6,7 @@
  */
 .dxt-day {
   --dxt-day-cap: var(--spacing);
+  --dxt-day-cap-line: transparent;
   display: block;
   position: relative;
   box-sizing: border-box;
@@ -43,12 +44,22 @@
   box-shadow: inset 0 0 0 1px var(--aura-border-default);
 }
 .dxt-day[data-m='1'] {
-  box-shadow: inset 0 var(--dxt-day-cap) 0 0 var(--aura-fg-secondary);
+  box-shadow:
+    inset 0 var(--dxt-day-cap) 0 0 var(--aura-fg-secondary),
+    inset 0 calc(var(--dxt-day-cap) + 1px) 0 0 var(--dxt-day-cap-line);
 }
 .dxt-day[data-k='none'][data-m='1'] {
   box-shadow:
     inset 0 var(--dxt-day-cap) 0 0 var(--aura-fg-secondary),
+    inset 0 calc(var(--dxt-day-cap) + 1px) 0 0 var(--dxt-day-cap-line),
     inset 0 0 0 1px var(--aura-border-default);
+}
+/* In dark the cap is a light grey, close to the lime under it: a 1 px surface line parts the two
+   (S21 /verify, 16 Dec; the boards draw light only). */
+@media (prefers-color-scheme: dark) {
+  .dxt-day {
+    --dxt-day-cap-line: var(--aura-bg-surface);
+  }
 }
 
 /* Heights: an outage stands tallest, then degraded, then a normal day (desktop 40 / 32 / 24, phone 32 / 26 / 20). */

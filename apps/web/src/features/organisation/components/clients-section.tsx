@@ -73,6 +73,10 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
         <span className="flex min-w-0 flex-col leading-tight">
           <span className="font-medium">{r.name}</span>
           <span className="truncate text-xs text-fg-secondary">{r.sitesLine}</span>
+          {/* the AM column's words below xl, as the phone list has them */}
+          {r.am !== '—' && (
+            <span className="truncate text-xs text-fg-secondary xl:hidden">{`AM ${r.am}`}</span>
+          )}
         </span>
       ),
     },
@@ -85,7 +89,9 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
       hideBelow: 'xl',
       render: (r) => <span className="tabular-nums">{r.count}</span>,
     },
-    { key: 'am', label: 'AM', width: 110, render: (r) => r.am },
+    // Below xl it is a line under the client: the sidebar and a classic scrollbar leave the table 703 px
+    // at 1024, and with this column it scrolled 55 px, Actions cut off (S21 /verify, 16 Dec)
+    { key: 'am', label: 'AM', width: 110, hideBelow: 'xl', render: (r) => r.am },
     {
       key: 'report',
       label: 'Monthly report',
@@ -101,9 +107,8 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
     {
       key: 'status',
       label: 'Status page',
-      // 190 keeps the table inside 820 px (layout-consistency: the mono address at 210 scrolled 8 px);
-      // a long address truncates, its full path is in the link's title
-      width: 190,
+      // the board's 210; a long address truncates, its full path is in the link's title
+      width: 210,
       render: (r) => (
         <StatusPageCellOf
           row={r}
