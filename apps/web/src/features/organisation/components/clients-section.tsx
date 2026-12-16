@@ -46,11 +46,13 @@ export function ReportBadgeOf({ report }: { report: ReportBadge }) {
 }
 
 /**
- * The table width from which Sites, AM and Language are columns: Tailwind `@5xl` (64rem), the breakpoint of the
- * lines that carry their words below it. `hideBelow` measures the table, not the screen, so the lines ask the
- * same container (as the audit log): an `xl:` class there hid the AM at 1280 and 1440 (16 Dec 2026).
+ * The table width from which Sites, AM and Language are columns; below it lines under the client carry their
+ * words. `hideBelow` measures the table, not the screen, so the lines ask the same container: an `xl:` class
+ * there hid the AM at 1280 and 1440 (16 Dec 2026).
  */
 const COLUMNS_FROM = 1024;
+// eslint-disable-next-line dxt/no-hardcoded-design-values -- the px of COLUMNS_FROM: `@5xl` is rem, so with a small browser font neither the column nor the line showed
+const LINES_HIDE = '@min-[1024px]/clients:hidden';
 
 /**
  * Clients (board Organisation): AM, Monthly report, Status page (S21, D-084) and language. From md an Admin edits a client's
@@ -81,11 +83,13 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
           <span className="font-medium">{r.name}</span>
           <span className="truncate text-xs text-fg-secondary" title={r.sitesLine}>
             {/* on a narrower table the Sites, AM and Language columns step aside: their words go here */}
-            {r.count > 1 && <span className="@5xl/clients:hidden">{`${r.count} sites · `}</span>}
+            {r.count > 1 && <span className={LINES_HIDE}>{`${r.count} sites · `}</span>}
             {r.sitesLine}
           </span>
           {r.amLine && (
-            <span className="truncate text-xs text-fg-secondary @5xl/clients:hidden">{`${r.amLine} · ${r.language}`}</span>
+            <span
+              className={`truncate text-xs text-fg-secondary ${LINES_HIDE}`}
+            >{`${r.amLine} · ${r.language}`}</span>
           )}
         </span>
       ),

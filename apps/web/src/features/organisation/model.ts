@@ -180,7 +180,7 @@ export interface ClientRow {
   sitesLine: string;
   count: number;
   am: string;
-  /** The AM where no column names it (the phone list, the table below xl): "AM Bua", "No AM"; internal: null. */
+  /** The AM where no column names it (the phone list, a table under 1024 px wide): "AM Bua", "No AM"; internal: null. */
   amLine: string | null;
   language: string;
   /** null until the setting exists (the column shows nothing and Edit waits). */

@@ -55,7 +55,7 @@ describe('Organisation (S17, D-069)', () => {
     render(<OrganisationPageView data={data} />);
     expect(screen.getByRole('heading', { name: 'Tier 1' })).toBeInTheDocument();
     expect(screen.getAllByText('Mon–Fri 09:00–18:00').length).toBeGreaterThan(0);
-    // jsdom has no width, so it draws the table below xl: the AM is a line under the client (S21)
+    // jsdom has no width, so it draws the narrow table: the AM is a line under the client (S21)
     expect(screen.getByText(/^AM Bua · (EN|TH)$/)).toBeInTheDocument();
     expect(screen.getByText('Database 1.4 GB of 8 GB')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).not.toBeInTheDocument();

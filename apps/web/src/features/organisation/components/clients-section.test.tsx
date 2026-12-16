@@ -48,7 +48,7 @@ describe('Clients · Monthly report (S20b, D-083)', () => {
     expect(screen.queryByRole('button', { name: 'Edit report settings for Internal' })).toBeNull();
   });
 
-  it('below xl (as jsdom draws it) the client’s lines carry the AM, the language and the site count', () => {
+  it('on a table under 1024 px (as jsdom draws it) the client’s lines carry the AM, the language and the site count', () => {
     const row = (id: string, name: string, amName: string | null, sites: string[], internal = false) => ({
       id,
       name,
