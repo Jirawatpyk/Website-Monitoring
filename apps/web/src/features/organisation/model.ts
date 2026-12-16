@@ -180,6 +180,8 @@ export interface ClientRow {
   sitesLine: string;
   count: number;
   am: string;
+  /** The AM where no column names it (the phone list, the table below xl): "AM Bua", "No AM"; internal: null. */
+  amLine: string | null;
   language: string;
   /** null until the setting exists (the column shows nothing and Edit waits). */
   report: ReportBadge | null;
@@ -244,6 +246,7 @@ export function clientRows(clients: readonly OrgClient[]): ClientRow[] {
           : c.sites.join(', '),
       count: c.sites.length,
       am: c.internal ? '—' : (c.amName ?? 'No AM'),
+      amLine: c.internal ? null : c.amName ? `AM ${c.amName}` : 'No AM',
       language: c.internal ? '—' : c.language.toUpperCase(),
       report: c.internal ? 'internal' : c.delivery,
       statusPage:

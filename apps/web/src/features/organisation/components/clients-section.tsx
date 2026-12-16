@@ -46,6 +46,13 @@ export function ReportBadgeOf({ report }: { report: ReportBadge }) {
 }
 
 /**
+ * The table width from which Sites, AM and Language are columns: Tailwind `@5xl` (64rem), the breakpoint of the
+ * lines that carry their words below it. `hideBelow` measures the table, not the screen, so the lines ask the
+ * same container (as the audit log): an `xl:` class there hid the AM at 1280 and 1440 (16 Dec 2026).
+ */
+const COLUMNS_FROM = 1024;
+
+/**
  * Clients (board Organisation): AM, Monthly report, Status page (S21, D-084) and language. From md an Admin edits a client's
  * report delivery, language and contacts (S20b, D-083 — no board draws the dialog; built from the
  * section dialogs). View only below md, as the rest of the page.
@@ -72,10 +79,13 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
       render: (r) => (
         <span className="flex min-w-0 flex-col leading-tight">
           <span className="font-medium">{r.name}</span>
-          <span className="truncate text-xs text-fg-secondary">{r.sitesLine}</span>
-          {/* the AM column's words below xl, as the phone list has them */}
-          {r.am !== '—' && (
-            <span className="truncate text-xs text-fg-secondary xl:hidden">{`AM ${r.am}`}</span>
+          <span className="truncate text-xs text-fg-secondary" title={r.sitesLine}>
+            {/* on a narrower table the Sites, AM and Language columns step aside: their words go here */}
+            {r.count > 1 && <span className="@5xl/clients:hidden">{`${r.count} sites · `}</span>}
+            {r.sitesLine}
+          </span>
+          {r.amLine && (
+            <span className="truncate text-xs text-fg-secondary @5xl/clients:hidden">{`${r.amLine} · ${r.language}`}</span>
           )}
         </span>
       ),
@@ -85,13 +95,12 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
       label: 'Sites',
       width: 64,
       align: 'end',
-      // the client's line lists them; below xl the Status page column needs the room (S21)
-      hideBelow: 'xl',
+      hideBelow: COLUMNS_FROM,
       render: (r) => <span className="tabular-nums">{r.count}</span>,
     },
-    // Below xl it is a line under the client: the sidebar and a classic scrollbar leave the table 703 px
+    // Else a line under the client: the sidebar and a classic scrollbar leave the table 703 px
     // at 1024, and with this column it scrolled 55 px, Actions cut off (S21 /verify, 16 Dec)
-    { key: 'am', label: 'AM', width: 110, hideBelow: 'xl', render: (r) => r.am },
+    { key: 'am', label: 'AM', width: 110, hideBelow: COLUMNS_FROM, render: (r) => r.am },
     {
       key: 'report',
       label: 'Monthly report',
@@ -125,8 +134,7 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
       key: 'language',
       label: 'Language',
       width: 90,
-      // also in Edit report settings; below xl the Status page column needs the room (S21)
-      hideBelow: 'xl',
+      hideBelow: COLUMNS_FROM,
       render: (r) => <span className="text-fg-secondary">{r.language}</span>,
     },
     {
@@ -185,7 +193,7 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
         {done?.text}
       </span>
 
-      <div className="hidden md:block">
+      <div className="@container/clients hidden md:block">
         <DataTable label="Clients" rowKey="name" columns={columns} rows={rows} rowHeight="auto" />
       </div>
       <ul className="m-0 flex list-none flex-col overflow-hidden rounded-aura-lg border border-border-default bg-bg-surface p-0 md:hidden">
@@ -196,9 +204,9 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
           >
             <span className="flex min-w-0 flex-col gap-1">
               <span className="font-medium">{r.name}</span>
-              <span className="truncate text-xs text-fg-secondary">
-                {r.am === '—' ? r.sitesLine : `${r.sitesLine} · AM ${r.am}`}
-              </span>
+              <span className="truncate text-xs text-fg-secondary">{r.sitesLine}</span>
+              {/* its own line: after a long list of sites it was cut off */}
+              {r.amLine && <span className="truncate text-xs text-fg-secondary">{r.amLine}</span>}
               {r.report && r.report !== 'internal' && (
                 <span className="self-start">
                   <ReportBadgeOf report={r.report} />

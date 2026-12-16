@@ -48,6 +48,35 @@ describe('Clients · Monthly report (S20b, D-083)', () => {
     expect(screen.queryByRole('button', { name: 'Edit report settings for Internal' })).toBeNull();
   });
 
+  it('below xl (as jsdom draws it) the client’s lines carry the AM, the language and the site count', () => {
+    const row = (id: string, name: string, amName: string | null, sites: string[], internal = false) => ({
+      id,
+      name,
+      internal,
+      amName,
+      language: 'th' as const,
+      sites,
+      delivery: 'am' as const,
+      contacts: [],
+    });
+    render(
+      <ClientsSection
+        rows={clientRows([
+          row('c1', 'Acme', 'Bua', ['Acme shop', 'Acme blog']),
+          row('c2', 'New client', null, []),
+          row('c3', 'Internal', null, ['DxT'], true),
+        ])}
+        now={NOW}
+      />,
+    );
+    // the table comes before the phone list
+    const cell = (name: string) => screen.getAllByText(name)[0]!.parentElement!;
+    expect(cell('Acme')).toHaveTextContent('Acme2 sites · Acme shop, Acme blogAM Bua · TH');
+    expect(cell('New client')).toHaveTextContent('New clientNo sites yetNo AM · TH');
+    expect(cell('Internal')).toHaveTextContent(/^InternalDxT$/);
+    expect(screen.queryByText(/AM No AM/)).toBeNull();
+  });
+
   it('automatic needs a contact and a note, says from which month, saves, then focus moves to the result', async () => {
     actions.setReportSettings.mockResolvedValue({ ok: true });
     render(<ClientsSection rows={rows} now={NOW} />);

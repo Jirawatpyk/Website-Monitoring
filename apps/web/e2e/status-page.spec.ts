@@ -93,4 +93,28 @@ test.describe('client status page (local Supabase)', () => {
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('link', { name: `/status/${slug}` })).toBeVisible();
   });
+
+  test('Organisation › Clients names the AM and the language once at every width', async ({
+    page,
+    context,
+    baseURL,
+  }, info) => {
+    test.skip(info.project.name.includes('mobile'), 'sets its own widths, the phone one included');
+    await ensureUser('tao@example.test');
+    await signIn(context, baseURL!, 'tao@example.test');
+    // a column on a wide table, a line under the client on a narrower one, never neither (16 Dec 2026)
+    for (const width of [390, 768, 1024, 1280, 1344, 1366, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/settings/organisation');
+      const row = page
+        .locator(width < 768 ? 'li' : '[role=row]')
+        .filter({ visible: true })
+        .filter({ hasText: 'ENEOS Industrial' })
+        .filter({ hasText: 'Draft, AM sends' });
+      await expect(row, `one ENEOS row at ${width}`).toHaveCount(1);
+      const words = (await row.innerText()).replace(/\s+/g, ' ');
+      expect(words.match(/\bThee\b/g), `the AM at ${width} px: ${words}`).toHaveLength(1);
+      expect(words.match(/\b(EN|TH)\b/g), `the language at ${width} px: ${words}`).toHaveLength(1);
+    }
+  });
 });

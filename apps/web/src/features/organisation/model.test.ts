@@ -180,6 +180,7 @@ describe('clients', () => {
       sitesLine: 'Taiwan, China',
       count: 2,
       am: 'Bua',
+      amLine: 'AM Bua',
       language: 'EN',
       report: 'am',
       contactsLine: 'No report contacts',
@@ -187,9 +188,11 @@ describe('clients', () => {
       edit: { delivery: 'am', language: 'en', contacts: [] },
     });
     expect(rows[1]!.sitesLine).toBe('1 site');
-    expect(rows[2]).toMatchObject({ sitesLine: 'No sites yet', am: 'No AM' });
+    // never "AM No AM" (spec-checker, 16 Dec)
+    expect(rows[2]).toMatchObject({ sitesLine: 'No sites yet', am: 'No AM', amLine: 'No AM' });
     expect(rows[3]).toMatchObject({
       am: '—',
+      amLine: null,
       language: '—',
       report: 'internal',
       contactsLine: '',
