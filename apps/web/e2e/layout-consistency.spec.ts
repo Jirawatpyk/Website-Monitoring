@@ -30,11 +30,6 @@ const ADMIN = { email: 'tao@example.test', name: 'Tao' };
 // fits here scrolled there (S21 /verify, 16 Dec 2026). Touch widths keep overlay bars, as phones do.
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 const WIDTHS = [390, 820, 1024, 1280, 1440] as const;
-/**
- * Pages whose table scrolled at 1024 before this spec measured it (S21 PR, 16 Dec 2026: 711, 756, 754 and
- * 764 px in 703). Only ever shrinks: fix the page, take it off. A new page never goes on it.
- */
-const SCROLLS_AT_1024: readonly string[] = ['/', '/probes', '/settings/users', '/settings/security'];
 const LG = 1024;
 const MD = 768;
 const GAP = 4;
@@ -347,10 +342,9 @@ test.describe('layout consistency on every live page (local Supabase)', () => {
           const scroll = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
           expect(scroll, 'no sideways scroll').toBeLessThanOrEqual(0);
           // soft: one run names every page that scrolls, not only the first
-          if (!(width === 1024 && SCROLLS_AT_1024.includes(path)))
-            expect
-              .soft(await sidewaysBoxes(page), `no box inside ${path} scrolls sideways at ${width} px`)
-              .toEqual([]);
+          expect
+            .soft(await sidewaysBoxes(page), `no box inside ${path} scrolls sideways at ${width} px`)
+            .toEqual([]);
           expect(await boxesPastEdge(page), 'no box reaches past the screen edge').toEqual([]);
           expect(await squeezedText(page), 'no text squeezed a character or two a line').toEqual([]);
           await page.keyboard.press('Tab');

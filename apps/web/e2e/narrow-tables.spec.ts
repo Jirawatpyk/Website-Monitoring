@@ -1,0 +1,59 @@
+import { expect, test, type Page } from '@playwright/test';
+import { ensureUser, localSupabaseEnabled, signIn } from './support/local-supabase';
+
+/**
+ * Settings' tables on a narrow screen: a column that doesn't fit steps aside and its words stand under the
+ * person. `layout-consistency.spec.ts` sees that nothing scrolls; this one that the words are there once — a
+ * column on a wide table, a line on a narrower one, never neither (the S21 clients table, 16 Dec 2026). Real
+ * 15 px scrollbars, as on Windows. Local Supabase only (E2E_LOCAL_SUPABASE=1).
+ */
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+
+// …and one px either side of each fold: the Users table is 756 px from a 1075 px window, Security's 766 from 1085
+const WIDTHS = [768, 820, 1024, 1074, 1075, 1084, 1085, 1280, 1440];
+
+/** The words on screen in a person's row (`innerText` leaves out what CSS hides). */
+async function rowWords(page: Page, table: string, name: string): Promise<string> {
+  const row = page
+    .getByRole('grid', { name: table })
+    .or(page.getByRole('table', { name: table }))
+    .getByRole('row')
+    .filter({ has: page.getByText(name, { exact: true }) });
+  await expect(row).toHaveCount(1);
+  return (await row.innerText()).replace(/\s+/g, ' ');
+}
+
+test.describe('tables on a narrow screen (local Supabase)', () => {
+  test.skip(!localSupabaseEnabled, 'needs the local Supabase stack: E2E_LOCAL_SUPABASE=1');
+  test.beforeEach(async ({ context, baseURL }, info) => {
+    test.skip(info.project.name.includes('mobile'), 'sets its own widths; phones have cards');
+    await ensureUser('tao@example.test');
+    await signIn(context, baseURL!, 'tao@example.test');
+  });
+
+  test('Users: on-call is said once at every width', async ({ page }) => {
+    const counts: number[] = [];
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/settings/users');
+      // Tao is an Admin outside the rotation ("Admin backstop"), on it when an On-call spec runs beside this
+      // one, or "—" if tagged Management: never twice, and the same count at every width (never neither).
+      const words = await rowWords(page, 'Users', 'Tao');
+      counts.push((words.match(/Admin backstop|On call now|Next(:| on call) /g) ?? []).length);
+      expect(counts.at(-1), `${width} px: ${words}`).toBeLessThanOrEqual(1);
+    }
+    expect(new Set(counts).size, `the same at every width: ${counts.join(', ')}`).toBe(1);
+  });
+
+  test('Sign-in & security: the number of devices is said once at every width', async ({ page }) => {
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/settings/security');
+      const words = await rowWords(page, 'People and their sign-in', 'Tao');
+      const line = /\b\d+ devices?\b/.test(words);
+      const column = await page.getByRole('columnheader', { name: 'Devices' }).isVisible();
+      expect([line, column].filter(Boolean), `${width} px: ${words}`).toHaveLength(1);
+      await expect(page.getByRole('button', { name: 'Sign out other devices' })).toBeInViewport({ ratio: 1 });
+    }
+  });
+});

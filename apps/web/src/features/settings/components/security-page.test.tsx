@@ -81,6 +81,16 @@ describe('SecurityPageView (Security, MSecurity)', () => {
     );
   });
 
+  it('the narrow table’s devices line under the name, beside who is on call', () => {
+    render(<SecurityPageView data={{ ...data, sessions: data.sessions.slice(0, 3) }} now={NOW} />);
+    const rows = screen.getAllByRole('row');
+    const row = (name: string) => rows.find((r) => within(r).queryByText(name))!;
+    expect(within(row('Tao')).getByText('2 devices')).toBeInTheDocument();
+    expect(within(row('Ploy')).getByText('1 device')).toBeInTheDocument();
+    // below the fold the on-call words take a line of their own, so they aren't cut off after the name
+    expect(within(row('Ploy')).getAllByText(/On call now/)).toHaveLength(2); // inline from the fold up, its own line below
+  });
+
   it('your own row: the other devices only; this browser stays', async () => {
     const user = userEvent.setup();
     render(<SecurityPageView data={data} now={NOW} />);

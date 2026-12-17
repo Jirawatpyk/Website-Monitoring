@@ -62,6 +62,19 @@ describe('UsersPageView (Users, MUsers)', () => {
     expect(screen.queryByText(/expires|2-step/i)).toBeNull();
   });
 
+  it('the narrow table’s on-call line under the person: the phone card’s words, none for "—"', () => {
+    const shift = { id: 's', userId: NOK, startsAt: '2026-10-05T02:00:00Z', endsAt: '2026-10-12T02:00:00Z' };
+    render(<UsersPageView data={{ ...data, shifts: [shift] }} now={NOW} />);
+    const cell = (email: string) =>
+      screen
+        .getAllByRole('row')
+        .flatMap((r) => within(r).queryAllByText(email))
+        .map((e) => e.parentElement!.textContent)[0];
+    expect(cell('tao@x')).toBe('Taotao@xAdmin backstop');
+    expect(cell('nok@x')).toBe('Noknok@xNext on call 5 Oct');
+    expect(cell('arm@x')).toBe('Armarm@x');
+  });
+
   it('a role change waits for every pick, then sends them (Done-when 2)', async () => {
     render(<UsersPageView data={data} now={NOW} />);
     const user = await openMenu('Nok', 'Change role…');

@@ -57,6 +57,15 @@ type Open =
   | null;
 
 /**
+ * The table width from which On-call is a column (what the six need, with the 2 px frame); below it (1024 with its
+ * sidebar) its words stand under the person. `hideBelow` measures the table, so the line asks the same container for
+ * the same px.
+ */
+const ONCALL_FROM = 756;
+// eslint-disable-next-line dxt/no-hardcoded-design-values -- the px of ONCALL_FROM: a rem breakpoint moves with the browser font and the column's doesn't
+const ONCALL_LINE_HIDE = '@min-[756px]/users:hidden';
+
+/**
  * Settings › Users & roles (boards Users, MUsers; spec §14.9, §35; S16, D-062). Admin only (the route
  * checks). From md: the table, the ⋯ menu and its dialogs; below md: view only (§22.5) — cards, a
  * sheet per person and the role matrix one role at a time.
@@ -182,6 +191,13 @@ export function UsersPageView({ data, now: nowIso }: { data: UsersData; now: str
           <span className="flex min-w-0 flex-col leading-snug">
             <span className="truncate font-medium">{r.name}</span>
             <span className="truncate text-xs text-fg-secondary">{r.sub}</span>
+            {r.oncall.text !== '—' && (
+              <span
+                className={`truncate text-xs ${r.oncall.live ? 'font-semibold' : 'text-fg-secondary'} ${ONCALL_LINE_HIDE}`}
+              >
+                {r.oncall.text}
+              </span>
+            )}
           </span>
         </span>
       ),
@@ -221,6 +237,7 @@ export function UsersPageView({ data, now: nowIso }: { data: UsersData; now: str
       key: 'oncall',
       label: 'On-call',
       width: 140,
+      hideBelow: ONCALL_FROM,
       render: (r) => (
         // The table's short form (Users board): "Next: 12 Oct"; MUsers' card keeps "Next on call …".
         <span className={`whitespace-nowrap ${r.oncall.live ? 'font-semibold' : 'text-fg-secondary'}`}>
@@ -296,7 +313,7 @@ export function UsersPageView({ data, now: nowIso }: { data: UsersData; now: str
             {done?.text ?? countLine(data)}
           </span>
         </div>
-        <div ref={tableRef} className="hidden md:block">
+        <div ref={tableRef} className="@container/users hidden md:block">
           <DataTable label="Users" rowKey="key" columns={columns} rows={rows} rowHeight="auto" />
         </div>
         <PeopleCards data={data} rows={rows} />
