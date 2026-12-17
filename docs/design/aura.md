@@ -44,6 +44,7 @@ The canvas's orange note listed 14 issues. As of AURA 5.10 these are fixed (and 
 3. SideNav item `badge` has no tone of its own — pass a `<Badge tone="danger">Fault</Badge>` element (documented in AURA); `count` stays neutral.
 4. Switch disabled + checked looks like off — for "always on" settings show Badge "Always on" instead (Security board does this).
 5. No Badge small enough for a mark inside a density table row (spec §29, the Check log's "Confirm" pill: 16 px high, weight 500): `Badge variant="outline"` is at least 20 px and weight 600, which pushes the row past 48 px. The pill is built from tokens in `features/sites/components/site-detail/check-mark.tsx` (as the board draws it). Requested as AURA Request 25 (`Badge size="xs"`, 1 Nov, low priority); swap the pill for it once shipped.
+6. A Badge never wraps (`white-space: nowrap`) and has no multi-line form. The later-day Muted overlay (D-086, "Muted · until Sat 19 Dec 23:59") must fit a 144 px Status cell, so `MutedOverlay` (`components/site-cells.tsx`) lets that one wrap through `className` (`whitespace-normal`, one inner span — the badge is a flex box) with `rounded-aura-sm`, so 2–3 lines read as a box, not a stretched pill (17 Dec 2026). Today's "until 18:00" stays the drawn pill. Not requested from AURA yet: a wrapping Badge whose corners follow its height would replace it.
 
 Report new gaps to the AURA repo (github.com/Jirawatpyk/Aura-design); build project-specific components in `apps/web/src/components`, not in AURA.
 

@@ -3,6 +3,7 @@ import {
   ensureUser,
   localSupabaseEnabled,
   openTestIncident,
+  setMutedUntil,
   settleTestIncident,
   signIn,
   siteOf,
@@ -110,6 +111,43 @@ test.describe('tables on a narrow screen (local Supabase)', () => {
         await expectNoSidewaysScroll(page, width);
       }
     } finally {
+      await settleTestIncident(incident);
+    }
+  });
+
+  test('Overview and Sites: a mute that ends on a later day stays inside Status', async ({ page }) => {
+    const incident = await openTestIncident('nok@example.test');
+    const { id, name } = await siteOf(incident);
+    // a later day at 23:59 Bangkok (16:59 UTC): "Muted · until Sat 19 Dec 23:59", the longest the badge says. A real
+    // mute ends tomorrow at the latest; two days on stays a later day whatever the hour the run starts
+    const until = new Date(Date.now() + 2 * 86_400_000);
+    until.setUTCHours(16, 59, 0, 0);
+    await setMutedUntil(id, until);
+    try {
+      for (const width of [768, 820, 1024, 1279, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const path of ['/', '/sites']) {
+          await page.goto(path);
+          const table = path === '/' ? 'Live issues' : 'Sites';
+          const row = page
+            .getByRole('grid', { name: table })
+            .or(page.getByRole('table', { name: table }))
+            .getByRole('row')
+            .filter({ has: page.getByText(name, { exact: true }) });
+          const words = row.getByText(/^Muted · until \w{3} \d{1,2} \w{3} \d{2}:\d{2}$/);
+          await expect(words, `${path} at ${width} px`).toBeVisible();
+          // the pill's own box (its border and padding), not just the words in it
+          const badge = words.locator('xpath=ancestor-or-self::*[contains(@class, "aura-badge")][1]');
+          const cell = badge.locator('xpath=ancestor::*[self::td or @role="gridcell" or @role="cell"][1]');
+          const [b, c] = await Promise.all([badge.boundingBox(), cell.boundingBox()]);
+          expect(b!.x + b!.width, `${path} at ${width} px: the badge inside its cell`).toBeLessThanOrEqual(
+            c!.x + c!.width,
+          );
+          await expectNoSidewaysScroll(page, width);
+        }
+      }
+    } finally {
+      await setMutedUntil(id, null);
       await settleTestIncident(incident);
     }
   });

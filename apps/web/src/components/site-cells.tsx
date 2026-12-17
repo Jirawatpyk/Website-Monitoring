@@ -76,12 +76,36 @@ export function untilText(until: Date, now: Date): string {
     : `${formatDay(until, { weekday: true })} ${formatTime(until)}`;
 }
 
-/** Muted is an overlay under the status, never a status (spec §11); nothing once the mute has ended. */
+/**
+ * Muted is an overlay under the status, never a status (spec §11); nothing once the mute has ended. A mute that ends
+ * on a later day reads "until Fri 18 Dec 00:27": that badge may break after "until" and between the day and the time,
+ * so a narrow Status cell holds it — the Overview's 9rem table grew past its box (720 px of 703 at 1024) and Sites'
+ * fixed 144 px column let it run over the site's name (17 Dec 2026). The day stays whole, the time too; a box corner,
+ * not a pill's, once it can take more than a line. Today's "until 18:00" stays one line, as drawn.
+ */
 export function MutedOverlay({ mutedUntil, now }: { mutedUntil: string | null; now: Date }) {
-  if (!mutedUntil || new Date(mutedUntil) <= now) return null;
+  if (!mutedUntil) return null;
+  const until = new Date(mutedUntil);
+  if (until <= now) return null;
+  if (isSameBangkokDay(until, now))
+    return (
+      <Badge tone="neutral" variant="outline" icon={<IconEyeOff />}>
+        {`Muted · until ${formatTime(until)}`}
+      </Badge>
+    );
   return (
-    <Badge tone="neutral" variant="outline" icon={<IconEyeOff />}>
-      {`Muted · until ${untilText(new Date(mutedUntil), now)}`}
+    <Badge
+      tone="neutral"
+      variant="outline"
+      icon={<IconEyeOff />}
+      className="rounded-aura-sm py-0.5 text-left leading-tight whitespace-normal"
+    >
+      {/* one span: the badge is a flex box, so loose text and spans would each be an item in one unbroken row */}
+      <span>
+        <span className="whitespace-nowrap">Muted · until</span>{' '}
+        <span className="whitespace-nowrap">{formatDay(until, { weekday: true })}</span>{' '}
+        <span className="whitespace-nowrap">{formatTime(until)}</span>
+      </span>
     </Badge>
   );
 }

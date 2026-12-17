@@ -199,6 +199,23 @@ export async function clearSiteExpiry(siteId: string): Promise<void> {
   });
 }
 
+/**
+ * Set or clear a site's mute end (`sites.muted_until`, what the Overview and Sites read). A mute that ends on a
+ * later Bangkok day has the longest Muted badge ("until Wed 30 Dec 23:59"); a spec pins one so the run doesn't
+ * depend on the hour CI starts (a 4 h mute crossed midnight on main, 17 Dec 2026).
+ */
+export async function setMutedUntil(siteId: string, until: Date | null): Promise<void> {
+  await admin(`/rest/v1/sites?id=eq.${siteId}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({
+      muted_until: until?.toISOString() ?? null,
+      mute_reason: until ? 'E2E later-day mute' : null,
+      muted_at: until ? new Date().toISOString() : null,
+    }),
+  });
+}
+
 /** Remove a beat: a sweep that never ran is no fault (the seed state; a fresh stamp would age into one). */
 export async function clearBeat(name: string): Promise<void> {
   await admin(`/rest/v1/agent_heartbeats?name=eq.${encodeURIComponent(name)}`, {
