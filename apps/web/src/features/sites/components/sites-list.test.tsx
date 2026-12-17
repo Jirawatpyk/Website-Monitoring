@@ -90,7 +90,8 @@ describe('SitesList (spec §20, Sites board)', () => {
       '/incidents/inc-1',
     );
     expect(t.getByText('MuvMi · AM Bua')).toBeInTheDocument();
-    expect(t.getByText('Muted · until 18:00')).toBeInTheDocument();
+    // today's end stays on one line, as drawn
+    expect(t.getByText('Muted · until 18:00')).not.toHaveClass('whitespace-normal');
 
     expect(t.getAllByRole('img', { name: 'TYO: TLS chain error' }).length).toBeGreaterThan(0);
     expect(t.getByRole('link', { name: 'Finish setup' })).toHaveAttribute('href', '/sites/eqho-academy/edit');
@@ -185,7 +186,13 @@ describe('SitesList (spec §20, Sites board)', () => {
         nowIso={NOW}
       />,
     );
-    expect(within(table()).getByText('Muted · until Mon 12 Oct 09:00')).toBeInTheDocument();
+    // the badge may break after "until" and between the day and the time (a narrow Status cell), never inside either
+    const when = within(table()).getByText('Mon 12 Oct');
+    expect(when).toHaveClass('whitespace-nowrap');
+    expect(within(table()).getByText('09:00')).toHaveClass('whitespace-nowrap');
+    const badge = when.closest('.aura-badge');
+    expect(badge).toHaveTextContent(/^Muted · until Mon 12 Oct 09:00$/);
+    expect(badge).toHaveClass('whitespace-normal');
   });
 
   it('phones: Clear reaches filters set on a wider screen', () => {
