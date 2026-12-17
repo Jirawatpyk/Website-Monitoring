@@ -45,7 +45,7 @@
 | S20 | Uptime reports & monthly PDF | 3 · P2 | L | FR-15 | G2 (waived, D-072) | 6 | Done |
 | S20b | Client report sending | 3 · P2 | M | FR-15 | S20, G2 (waived, D-082) | 7 | Done |
 | S20c | PROBLEM ladder restarts from L0 on a new cause | 3 · P1 | M | — | S13 | 7 | Done |
-| S21 | Client status page | 3 · P2 | L | FR-16 | S20 | 7 | In review |
+| S21 | Client status page | 3 · P2 | L | FR-16 | S20 | 7 | Done |
 | S22 | Post-incident review | 3 · P2 | M | FR-18 | G2 | 8 | Todo |
 | S23 | Synthetic transactions | 3 · P2 | L | FR-17 | G2 | 8–9 | Todo |
 | S24 | Public API & webhooks | 3 · P2 | M | FR-19 | G2 | 9–10 | Todo |
@@ -891,6 +891,14 @@ Re-measure after S06 / S06b (the first slices heavy on screens) and adjust if sc
   3. spec-checker passes both boards.
 - **Guide (D-070):** update the "Reports & client status page" topic for the status page (Outage / Degraded / Planned maintenance, the internal-only rules).
 - **Review:** security-reviewer, spec-checker.
+- **Progress:**
+  - **Built (D-084):** `/status/<slug>` on the monitor's own domain, set up per client by an Admin on Organisation › Clients. "Get updates" and a client's own subdomain are later work.
+  - **Evidence (the full table is in #259):**
+    - Done-when 1: `status-page.test.tsx` (a row per §12 row, the stale state without green), `packages/engine/src/status-page.test.ts`; staging INC-0094 to INC-0097.
+    - Done-when 2: `status_page.test.sql`, `status-page.int.test.ts`, `status-rate-limit.test.ts`; on staging the 61st request in a minute got 429.
+    - Done-when 3: spec-checker on both boards, no High or Medium left.
+  - **`/verify`:** 11 Dec PASS, 16 Dec FAIL (Organisation's clients table scrolled sideways at 1024 and 820), 17 Dec PASS on the fix (`c4c06836`) and on the language switch (`080bcf44`).
+  - **Done 17 Dec 2026:** #259 merged (`afd6a02`); `migrate-production` applied the migration and production is live. After the deploy: an unknown address answers 404 with `no-store`, a POST 405, Organisation shows the new column, Overview 12 of 12 sites OK with 3 of 3 probe locations, and the log since the deploy had no error. No Done-when line needed a production check. No client has a page yet: an Admin gives each one its address.
 
 ### S22 · Post-incident review
 
