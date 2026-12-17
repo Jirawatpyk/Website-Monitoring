@@ -452,9 +452,11 @@ export function LiveIssuesTable({
                         {reasonLine(issue)}
                       </span>
                       {/* below xl the Owner column steps aside and its name stands here (the hand-check card's
-                          words); the same viewport query as the column, so it shows exactly once at any font */}
+                          words); the same viewport query as the column, so it shows exactly once at any font. It
+                          wraps between words, and inside one only when a single word is wider than the cell
+                          (a 28-letter name spilled into Since at 820) */}
                       {site.ownerName && (
-                        <span className="text-xs wrap-normal break-normal text-fg-secondary xl:hidden">
+                        <span className="text-xs wrap-break-word text-fg-secondary xl:hidden">
                           Owner {site.ownerName}
                         </span>
                       )}
