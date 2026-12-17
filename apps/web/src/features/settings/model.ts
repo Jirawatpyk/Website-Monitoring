@@ -510,7 +510,7 @@ export interface UserRow {
   meta: string;
   /** D-078: the Management badge beside the role. */
   management: boolean;
-  /** A signed-in non-Viewer with no Google Chat id: nobody can @mention them. The phone card's
+  /** A signed-in non-Viewer with no Google Chat id: nobody can @mention them (D-085). The phone card's
    * "No Chat id" and the narrow table's line both read it; a Viewer gets no alerts, so has none. */
   noChatId: boolean;
 }

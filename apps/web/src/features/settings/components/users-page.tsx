@@ -68,7 +68,7 @@ const ONCALL_LINE_HIDE = '@min-[756px]/users:hidden';
 /**
  * The table width from which Alert channels is a column: what the seven need with the 2 px frame (a 1235 px
  * window with the sidebar; at 900, the old fold, the table scrolled 914 / 898). Below it only the value to act
- * on stands under the person — "No Chat id", by the phone card's rule (`noChatId`); "Chat · Email" is the normal
+ * on stands under the person — "No Chat id", by the phone card's rule (`noChatId`, D-085); "Chat · Email" is the normal
  * case, a Viewer's role badge and an invite's second line already say the rest.
  */
 const CHANNELS_FROM = 916;
