@@ -110,14 +110,17 @@ function Header({ view }: { view: StatusPageView }) {
           <h1 className="m-0 text-base font-semibold">{view.clientName}</h1>
           <span className="text-xs text-fg-secondary">{view.labels.title}</span>
         </div>
-        <SegmentedControl
-          label={view.labels.language}
-          options={['EN', 'TH']}
-          value={view.lang === 'th' ? 'TH' : 'EN'}
-          onChange={pick}
-          size="sm"
-          touchHeight
-        />
+        {/* AURA's control sets align-self: flex-start, so as the row's own child it sat at the header's top edge */}
+        <div className="flex">
+          <SegmentedControl
+            label={view.labels.language}
+            options={['EN', 'TH']}
+            value={view.lang === 'th' ? 'TH' : 'EN'}
+            onChange={pick}
+            size="sm"
+            touchHeight
+          />
+        </div>
       </div>
     </header>
   );

@@ -51,6 +51,19 @@ test.describe('client status page (local Supabase)', () => {
     }
   });
 
+  test('the language switch stands in the middle of the header', async ({ page }, info) => {
+    await page.goto(`/status/${mine(info).slug}?lang=en`);
+    const header = (await page.locator('header').boundingBox())!;
+    const control = (await page
+      .locator('header')
+      .getByRole('radiogroup', { name: 'Language' })
+      .boundingBox())!;
+    const above = control.y - header.y;
+    const below = header.y + header.height - (control.y + control.height);
+    expect(above, 'room above the switch').toBeGreaterThan(4);
+    expect(Math.abs(above - below), `above ${above}, below ${below}`).toBeLessThanOrEqual(2);
+  });
+
   test('Thai: the words switch and the address stays', async ({ page }, info) => {
     await page.goto(`/status/${mine(info).slug}?lang=th`);
     // the footer is drawn per layout (one line on the phone, two parts from lg): the one on screen
