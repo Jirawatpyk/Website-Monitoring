@@ -47,6 +47,9 @@
     "features/organisation/actions.ts#setReportSettings": {
       "rpc": ["set_client_report_settings"]
     },
+    "features/organisation/actions.ts#setStatusPage": {
+      "rpc": ["set_client_status_page"]
+    },
     "features/reports/actions.ts#setScheduledReport": {
       "rpc": ["set_scheduled_report"]
     },

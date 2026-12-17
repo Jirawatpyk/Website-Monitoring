@@ -19,6 +19,7 @@ import { FOCUS_TARGET } from '@/components/focus-target';
 import { monthLabel, reportMonths } from '@/features/reports';
 import { SECTION_HEADING } from '@/features/settings';
 import { setReportSettings } from '../actions';
+import { StatusPageDialog } from './status-page-dialog';
 import {
   deliveryEffect,
   MAX_REPORT_CONTACTS,
@@ -45,7 +46,16 @@ export function ReportBadgeOf({ report }: { report: ReportBadge }) {
 }
 
 /**
- * Clients (board Organisation): AM, Monthly report and language. From md an Admin edits a client's
+ * The table width from which Sites, AM and Language are columns; below it lines under the client carry their
+ * words. `hideBelow` measures the table, not the screen, so the lines ask the same container: an `xl:` class
+ * there hid the AM at 1280 and 1440 (16 Dec 2026).
+ */
+const COLUMNS_FROM = 1024;
+// eslint-disable-next-line dxt/no-hardcoded-design-values -- the px of COLUMNS_FROM: `@5xl` is rem, so with a small browser font neither the column nor the line showed
+const LINES_HIDE = '@min-[1024px]/clients:hidden';
+
+/**
+ * Clients (board Organisation): AM, Monthly report, Status page (S21, D-084) and language. From md an Admin edits a client's
  * report delivery, language and contacts (S20b, D-083 — no board draws the dialog; built from the
  * section dialogs). View only below md, as the rest of the page.
  */
@@ -55,6 +65,8 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
   const [isOpen, setIsOpen] = useState(false);
   const [opened, setOpened] = useState(0);
   const [done, setDone] = useState<{ text: string; n: number } | null>(null);
+  const [pageOf, setPageOf] = useState<ClientRow | null>(null);
+  const [pageOpen, setPageOpen] = useState(false);
   const statusRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (done) statusRef.current?.focus();
@@ -69,7 +81,16 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
       render: (r) => (
         <span className="flex min-w-0 flex-col leading-tight">
           <span className="font-medium">{r.name}</span>
-          <span className="truncate text-xs text-fg-secondary">{r.sitesLine}</span>
+          <span className="truncate text-xs text-fg-secondary" title={r.sitesLine}>
+            {/* on a narrower table the Sites, AM and Language columns step aside: their words go here */}
+            {r.count > 1 && <span className={LINES_HIDE}>{`${r.count} sites · `}</span>}
+            {r.sitesLine}
+          </span>
+          {r.amLine && (
+            <span
+              className={`truncate text-xs text-fg-secondary ${LINES_HIDE}`}
+            >{`${r.amLine} · ${r.language}`}</span>
+          )}
         </span>
       ),
     },
@@ -78,9 +99,12 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
       label: 'Sites',
       width: 64,
       align: 'end',
+      hideBelow: COLUMNS_FROM,
       render: (r) => <span className="tabular-nums">{r.count}</span>,
     },
-    { key: 'am', label: 'AM', width: 110, render: (r) => r.am },
+    // Else a line under the client: the sidebar and a classic scrollbar leave the table 703 px
+    // at 1024, and with this column it scrolled 55 px, Actions cut off (S21 /verify, 16 Dec)
+    { key: 'am', label: 'AM', width: 110, hideBelow: COLUMNS_FROM, render: (r) => r.am },
     {
       key: 'report',
       label: 'Monthly report',
@@ -94,9 +118,27 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
         ) : null,
     },
     {
+      key: 'status',
+      label: 'Status page',
+      // the board's 210; a long address truncates, its full path is in the link's title
+      width: 210,
+      render: (r) => (
+        <StatusPageCellOf
+          row={r}
+          onEdit={() => {
+            setDone(null);
+            setOpened((n) => n + 1);
+            setPageOf(r);
+            setPageOpen(true);
+          }}
+        />
+      ),
+    },
+    {
       key: 'language',
       label: 'Language',
       width: 90,
+      hideBelow: COLUMNS_FROM,
       render: (r) => <span className="text-fg-secondary">{r.language}</span>,
     },
     {
@@ -135,7 +177,7 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
             <span className="hidden md:inline">Clients</span>
           </h2>
           <span className="text-sm text-fg-secondary">
-            Who gets a monthly report, how it goes out, and in which language.
+            Who gets a monthly report and a status page, and in which language.
           </span>
         </div>
         <div className="hidden items-center gap-2.5 md:flex">
@@ -155,7 +197,7 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
         {done?.text}
       </span>
 
-      <div className="hidden md:block">
+      <div className="@container/clients hidden md:block">
         <DataTable label="Clients" rowKey="name" columns={columns} rows={rows} rowHeight="auto" />
       </div>
       <ul className="m-0 flex list-none flex-col overflow-hidden rounded-aura-lg border border-border-default bg-bg-surface p-0 md:hidden">
@@ -166,19 +208,36 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
           >
             <span className="flex min-w-0 flex-col gap-1">
               <span className="font-medium">{r.name}</span>
-              <span className="truncate text-xs text-fg-secondary">
-                {r.am === '—' ? r.sitesLine : `${r.sitesLine} · AM ${r.am}`}
-              </span>
+              <span className="truncate text-xs text-fg-secondary">{r.sitesLine}</span>
+              {/* its own line: after a long list of sites it was cut off */}
+              {r.amLine && <span className="truncate text-xs text-fg-secondary">{r.amLine}</span>}
               {r.report && r.report !== 'internal' && (
                 <span className="self-start">
                   <ReportBadgeOf report={r.report} />
                 </span>
+              )}
+              {r.statusPage?.kind === 'set' && (
+                <span className="truncate text-xs text-fg-secondary">{`Status page ${r.statusPage.path}`}</span>
               )}
             </span>
             <span className="shrink-0 text-sm text-fg-secondary">{r.language}</span>
           </li>
         ))}
       </ul>
+
+      {pageOf && (
+        <StatusPageDialog
+          key={`page-${opened}`}
+          open={pageOpen}
+          row={pageOf}
+          onClose={() => setPageOpen(false)}
+          onDone={(text) => {
+            setPageOpen(false);
+            setDone((d) => ({ text, n: (d?.n ?? 0) + 1 }));
+            router.refresh();
+          }}
+        />
+      )}
 
       {editing?.edit && (
         <ReportSettingsDialog
@@ -196,6 +255,40 @@ export function ClientsSection({ rows, now }: { rows: ClientRow[]; now: string }
         />
       )}
     </section>
+  );
+}
+
+/** The Status page column (S21, D-084): "Not set up", the address, or "Internal — none"; an Admin's pencil. */
+function StatusPageCellOf({ row, onEdit }: { row: ClientRow; onEdit: () => void }) {
+  const cell = row.statusPage;
+  if (!cell) return null;
+  if (cell.kind === 'internal')
+    return <span className="font-mono text-xs text-fg-secondary">Internal — none</span>;
+  return (
+    <span className="flex min-w-0 items-center justify-between gap-2">
+      {cell.kind === 'set' ? (
+        <a
+          href={cell.path}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={cell.path}
+          title={cell.path}
+          // a 44 px tap target below lg (layout-consistency at 820), a plain line from lg
+          className="block truncate font-mono text-xs leading-11 lg:leading-normal"
+        >
+          {cell.slug}
+        </a>
+      ) : (
+        <span className="font-mono text-xs text-fg-secondary">Not set up</span>
+      )}
+      <IconButton
+        icon={<IconPencil />}
+        label={`${cell.kind === 'set' ? 'Change' : 'Set up'} the status page for ${row.name}`}
+        size="sm"
+        touchHeight
+        onClick={onEdit}
+      />
+    </span>
   );
 }
 

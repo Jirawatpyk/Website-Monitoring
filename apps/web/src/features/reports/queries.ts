@@ -81,7 +81,7 @@ export async function loadReportClients(db: DbClient, to: Date, clientId?: strin
 }
 
 /** Incidents of these sites with a drop that may touch [from, to). */
-async function loadIncidents(
+export async function loadIncidents(
   db: DbClient,
   siteIds: string[],
   from: Date,

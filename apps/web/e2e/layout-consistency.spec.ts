@@ -9,8 +9,9 @@ import {
 } from './support/local-supabase';
 
 /**
- * Rules every signed-in page shares, measured in the browser at 390 / 820 / 1280 / 1440 (1280 = xl,
- * where xl tables are narrowest: Overview and Reports scrolled there, 22 Nov 2026) — the things a
+ * Rules every signed-in page shares, measured in the browser at 390 / 820 / 1024 / 1280 / 1440 (1024 =
+ * lg, where the sidebar first takes its width: Organisation's clients table scrolled 55 px there, 16 Dec
+ * 2026; 1280 = xl, where xl tables are narrowest: Overview and Reports, 22 Nov 2026) — the things a
  * per-board review misses because they live across pages (docs/retro.md, 7 Oct 2026):
  * - page header rhythm (D-018): 4 px between breadcrumb or eyebrow, title and meta line (all inside
  *   AURA PageHeader's text block since 5.33's breadcrumb slot);
@@ -25,7 +26,15 @@ import {
  * Signs in as the seeded Admin to see every page. Local Supabase only (E2E_LOCAL_SUPABASE=1).
  */
 const ADMIN = { email: 'tao@example.test', name: 'Tao' };
-const WIDTHS = [390, 820, 1280, 1440] as const;
+// Playwright hides scrollbars by default; a Windows browser's take 15 px of the page, so a table that just
+// fits here scrolled there (S21 /verify, 16 Dec 2026). Touch widths keep overlay bars, as phones do.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+const WIDTHS = [390, 820, 1024, 1280, 1440] as const;
+/**
+ * Pages whose table scrolled at 1024 before this spec measured it (S21 PR, 16 Dec 2026: 711, 756, 754 and
+ * 764 px in 703). Only ever shrinks: fix the page, take it off. A new page never goes on it.
+ */
+const SCROLLS_AT_1024: readonly string[] = ['/', '/probes', '/settings/users', '/settings/security'];
 const LG = 1024;
 const MD = 768;
 const GAP = 4;
@@ -278,9 +287,9 @@ test.describe('layout consistency on every live page (local Supabase)', () => {
   test.skip(({ isMobile }) => isMobile, 'widths are set inside the test');
 
   test('header rhythm, phone shell, touch targets, no sideways scroll', async ({ browser, baseURL }) => {
-    // every live page at four widths: well past the 30 s default once the focus-ring walk joined (S07);
-    // 1280 added a fourth pass (23 Nov 2026)
-    test.setTimeout(180_000);
+    // every live page at five widths: well past the 30 s default once the focus-ring walk joined (S07);
+    // 1280 added a fourth pass (23 Nov 2026), 1024 a fifth (16 Dec 2026)
+    test.setTimeout(240_000);
     await ensureUser(ADMIN.email);
     // the longest copy the pages must fit: an incident left unacked for a day ("1 d 2 h unacked",
     // "since Thu 9 Oct 05:10") — the Overview's Live issues scrolled at 820 with one
@@ -337,7 +346,11 @@ test.describe('layout consistency on every live page (local Supabase)', () => {
 
           const scroll = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
           expect(scroll, 'no sideways scroll').toBeLessThanOrEqual(0);
-          expect(await sidewaysBoxes(page), 'no box inside the page scrolls sideways').toEqual([]);
+          // soft: one run names every page that scrolls, not only the first
+          if (!(width === 1024 && SCROLLS_AT_1024.includes(path)))
+            expect
+              .soft(await sidewaysBoxes(page), `no box inside ${path} scrolls sideways at ${width} px`)
+              .toEqual([]);
           expect(await boxesPastEdge(page), 'no box reaches past the screen edge').toEqual([]);
           expect(await squeezedText(page), 'no text squeezed a character or two a line').toEqual([]);
           await page.keyboard.press('Tab');

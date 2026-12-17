@@ -176,6 +176,14 @@ describe('sidesOf', () => {
     });
   });
 
+  it('setting up a client status page shows the address (S21, D-084)', () => {
+    const before = { id: 'c', name: 'Acme', status_slug: null, updated_at: 'a' };
+    const after = { ...before, status_slug: 'acme-shop', updated_at: 'b' };
+    const s = sidesOf('client.update', before, after, names);
+    expect(s.after).toBe('status page acme-shop');
+    expect(s.before).toMatch(/^status page /);
+  });
+
   it('a changed jsonb column shows the keys inside it that changed (review)', () => {
     const before = {
       id: 'm',

@@ -63,6 +63,8 @@ insert into audit_classes (fn, kind, note) values
   ('set_weekly_summary', 'audited', 'weekly_summary.test.sql'),
   ('set_client_report_settings', 'audited', 'client_report_settings.test.sql'),
   ('set_scheduled_report', 'audited', 'client_report_settings.test.sql'),
+  ('set_client_status_page', 'audited', 'status_page.test.sql'),
+  ('status_page_hit', 'exempt', 'Counts public status-page requests per hashed IP for the rate limit (D-084); no config or incident state.'),
   ('send_client_report', 'audited', 'client_report_sending.test.sql'),
   ('engine_auto_send_client_report', 'audited', 'client_report_sending.test.sql'),
   ('save_client_report_draft', 'exempt', 'Stores the drafts cron''s figures and file path, as the S20 upsert did; no config or incident state.'),

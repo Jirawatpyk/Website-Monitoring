@@ -67,6 +67,53 @@ export function isSameBangkokDay(a: Date, b: Date): boolean {
   return pa.year === pb.year && pa.month === pb.month && pa.day === pb.day;
 }
 
+/** A page shown to clients in their language (S21, D-084): `en` or `th`. */
+export type ClientLang = 'en' | 'th';
+
+const MONTHS_TH_SHORT = [
+  'ม.ค.',
+  'ก.พ.',
+  'มี.ค.',
+  'เม.ย.',
+  'พ.ค.',
+  'มิ.ย.',
+  'ก.ค.',
+  'ส.ค.',
+  'ก.ย.',
+  'ต.ค.',
+  'พ.ย.',
+  'ธ.ค.',
+] as const;
+const WEEKDAYS_TH_SHORT = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'] as const;
+
+/**
+ * A client-facing day (StatusPage board): "25 Sep" / "25 ก.ย.", with `weekday` "Fri 25 Sep" / "ศ. 25 ก.ย.".
+ * Thai keeps the year out, as the board does.
+ */
+export function formatClientDay(date: Date, lang: ClientLang, options: { weekday?: boolean } = {}): string {
+  if (lang === 'en') return formatDay(date, options);
+  const p = bangkokParts(date);
+  const day = `${p.day} ${MONTHS_TH_SHORT[p.month]}`;
+  return options.weekday ? `${WEEKDAYS_TH_SHORT[p.weekday]} ${day}` : day;
+}
+
+/** A client-facing clock time: "10:07" / "10:07 น.". */
+export function formatClientTime(date: Date, lang: ClientLang): string {
+  return lang === 'th' ? `${formatTime(date)} น.` : formatTime(date);
+}
+
+/** A client-facing length: "7 min", "1 h 2 min", "1 d 2 h" / "7 นาที", "1 ชม. 2 นาที", "1 วัน 2 ชม.". */
+export function formatClientDuration(totalMinutes: number, lang: ClientLang): string {
+  if (lang === 'en') return formatDuration(totalMinutes);
+  const minutes = Math.max(0, Math.floor(totalMinutes));
+  const d = Math.floor(minutes / 1440);
+  const h = Math.floor((minutes % 1440) / 60);
+  const m = minutes % 60;
+  if (d > 0) return h > 0 ? `${d} วัน ${h} ชม.` : `${d} วัน`;
+  if (h > 0) return m > 0 ? `${h} ชม. ${m} นาที` : `${h} ชม.`;
+  return `${m} นาที`;
+}
+
 /** "25 Sep", "Fri 25 Sep" with `weekday`, "Fri 25 Sep 2026" with `year` too. Never zero-padded, never "Sept". */
 export function formatDay(date: Date, options: { weekday?: boolean; year?: boolean } = {}): string {
   const p = bangkokParts(date);

@@ -11,6 +11,7 @@ import type {
   RenameHolidayInput,
   SaveHoursInput,
   SetReportSettingsInput,
+  SetStatusPageInput,
   SetWeeklyInput,
 } from './schemas';
 
@@ -92,6 +93,14 @@ export async function setReportSettings(input: SetReportSettingsInput): Promise<
 export async function removePhrase(input: RemovePhraseInput): Promise<m.SaveHoursResult> {
   if (!(await isAdmin())) return { ok: false, message: NOT_ADMIN_WORDS };
   const result = await m.removePhrase(input, { db: await createClient() });
+  if (result.ok) revalidatePath('/settings/organisation');
+  return result;
+}
+
+/** Sets or clears a client's public status page address (S21, D-084; audited by the clients row trigger). */
+export async function setStatusPage(input: SetStatusPageInput): Promise<m.SaveHoursResult> {
+  if (!(await isAdmin())) return { ok: false, message: 'Only an Admin can set up a client status page.' };
+  const result = await m.setStatusPage(input, { db: await createClient() });
   if (result.ok) revalidatePath('/settings/organisation');
   return result;
 }

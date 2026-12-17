@@ -15,3 +15,4 @@ export * from './fault';
 export * from './series';
 export * from './expiry';
 export * from './client-report';
+export * from './status-page';
