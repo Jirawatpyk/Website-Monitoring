@@ -129,6 +129,26 @@ describe('OverviewView (Main3 / MOverview4)', () => {
     expect(screen.queryByText(/acknowledged ·/)).toBeNull(); // the count waits for 3 DOWNs, as the mean does
   });
 
+  it('Live issues: the owner stands under the reason below xl, and no line without an owner', () => {
+    const { rerender } = renderView(data());
+    const row = () => within(desktop()).getByRole('link', { name: 'MuvMi' }).closest('tr')!;
+    const line = () => within(row()).queryByText('Owner Arm');
+    expect(line()).toHaveClass('xl:hidden');
+    expect(within(row()).getByRole('link', { name: 'MuvMi' })).not.toHaveTextContent('Owner');
+    rerender(
+      <>
+        <OverviewView
+          data={data({ sites: [{ ...muvmi, ownerName: null }] })}
+          ackAction={ackAction}
+          undoAction={undoAction}
+        />
+        <Toaster />
+      </>,
+    );
+    expect(line()).toBeNull();
+    expect(within(row()).queryByText(/^Owner /)).toBeNull();
+  });
+
   it('MTTA says how many DOWNs were acknowledged beside the mean (D-075)', () => {
     const d = data();
     renderView({

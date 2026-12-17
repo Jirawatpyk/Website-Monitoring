@@ -1,5 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ensureUser, localSupabaseEnabled, signIn } from './support/local-supabase';
+import {
+  ensureUser,
+  localSupabaseEnabled,
+  openTestIncident,
+  settleTestIncident,
+  signIn,
+  siteOf,
+} from './support/local-supabase';
 
 /**
  * Settings' tables on a narrow screen: a column that doesn't fit steps aside and its words stand under the
@@ -27,6 +34,24 @@ async function rowWords(page: Page, table: string, name: string): Promise<string
   return (await row.innerText()).replace(/\s+/g, ' ');
 }
 
+/**
+ * Boxes that scroll sideways. A fold sits on the table's measured need, so a few px more in any fixed column brings
+ * the scroll back between the widths `layout-consistency.spec.ts` checks (Users at 1219–1234, 17 Dec 2026).
+ */
+async function expectNoSidewaysScroll(page: Page, width: number) {
+  const boxes = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>('main *'))
+      .filter((el) => {
+        const x = getComputedStyle(el).overflowX;
+        if (x !== 'auto' && x !== 'scroll') return false;
+        if (el.clientWidth === 0 || el.closest('[data-scroll-x]')) return false;
+        return el.scrollWidth > el.clientWidth + 1;
+      })
+      .map((el) => `${el.tagName.toLowerCase()} ${el.scrollWidth}/${el.clientWidth}`),
+  );
+  expect(boxes, `scrolls sideways at ${width} px`).toEqual([]);
+}
+
 test.describe('tables on a narrow screen (local Supabase)', () => {
   test.skip(!localSupabaseEnabled, 'needs the local Supabase stack: E2E_LOCAL_SUPABASE=1');
   test.beforeEach(async ({ context, baseURL }, info) => {
@@ -49,8 +74,44 @@ test.describe('tables on a narrow screen (local Supabase)', () => {
       await expect(page.getByRole('columnheader', { name: 'On-call' })).toBeVisible({
         visible: box(width) >= 756,
       });
+      await expectNoSidewaysScroll(page, width);
     }
     expect(new Set(counts).size, `the same at every width: ${counts.join(', ')}`).toBe(1);
+  });
+
+  test('Users: "No Chat id" is said once at every width', async ({ page }) => {
+    // Alert channels is a column from a 916 px table (a 1235 px window); below it only "No Chat id" stands
+    // under the person. Bua (seed) is a Stakeholder with no Chat id, and no spec gives her one.
+    for (const width of [...WIDTHS, 1234, 1235]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/settings/users');
+      const words = await rowWords(page, 'Users', 'Bua');
+      expect(words.match(/No Chat id/g) ?? [], `${width} px: ${words}`).toHaveLength(1);
+      await expect(page.getByRole('columnheader', { name: 'Alert channels' })).toBeVisible({
+        visible: box(width) >= 916,
+      });
+      await expectNoSidewaysScroll(page, width);
+    }
+  });
+
+  test('Overview: a live issue’s owner is said once at every width', async ({ page }) => {
+    const incident = await openTestIncident('nok@example.test');
+    try {
+      const { name } = await siteOf(incident);
+      // the Owner column from xl (a 1280 window); below it "Owner Nok" under the reason
+      for (const width of [768, 820, 1024, 1279, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto('/');
+        const words = await rowWords(page, 'Live issues', name);
+        expect(words.match(/\bNok\b/g) ?? [], `${width} px: ${words}`).toHaveLength(1);
+        await expect(page.getByRole('columnheader', { name: 'Owner' })).toBeVisible({
+          visible: width >= 1280,
+        });
+        await expectNoSidewaysScroll(page, width);
+      }
+    } finally {
+      await settleTestIncident(incident);
+    }
   });
 
   test('Sign-in & security: the number of devices is said once at every width', async ({ page }) => {
@@ -66,6 +127,7 @@ test.describe('tables on a narrow screen (local Supabase)', () => {
       expect(oncall.length, `Arm's on-call words at ${width} px`).toBeLessThanOrEqual(1);
       expect([line, column].filter(Boolean), `${width} px: ${words}`).toHaveLength(1);
       await expect(page.getByRole('button', { name: 'Sign out other devices' })).toBeInViewport({ ratio: 1 });
+      await expectNoSidewaysScroll(page, width);
     }
   });
 });
