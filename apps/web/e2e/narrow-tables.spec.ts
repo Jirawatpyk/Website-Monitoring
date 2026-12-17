@@ -9,8 +9,12 @@ import { ensureUser, localSupabaseEnabled, signIn } from './support/local-supaba
  */
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 
-// …and one px either side of each fold: the Users table is 756 px from a 1075 px window, Security's 766 from 1085
+// …and one px either side of each fold. The table's box is the window less 63 px below lg (no sidebar) and less
+// 319 px from lg (sidebar too): Users' 756 px fold falls between a 1074 and a 1075 px window, Security's 766 between
+// 1084 and 1085, and an 820 window (757 px) is just over Users' fold and under Security's.
 const WIDTHS = [768, 820, 1024, 1074, 1075, 1084, 1085, 1280, 1440];
+/** The table's box at a window width (real 15 px scrollbar), to say where a column must show. */
+const box = (width: number) => width - (width >= 1024 ? 319 : 63);
 
 /** The words on screen in a person's row (`innerText` leaves out what CSS hides). */
 async function rowWords(page: Page, table: string, name: string): Promise<string> {
@@ -41,6 +45,10 @@ test.describe('tables on a narrow screen (local Supabase)', () => {
       const words = await rowWords(page, 'Users', 'Tao');
       counts.push((words.match(/Admin backstop|On call now|Next(:| on call) /g) ?? []).length);
       expect(counts.at(-1), `${width} px: ${words}`).toBeLessThanOrEqual(1);
+      // a wrong fold number can't pass by moving both sides together
+      await expect(page.getByRole('columnheader', { name: 'On-call' })).toBeVisible({
+        visible: box(width) >= 756,
+      });
     }
     expect(new Set(counts).size, `the same at every width: ${counts.join(', ')}`).toBe(1);
   });
@@ -52,6 +60,10 @@ test.describe('tables on a narrow screen (local Supabase)', () => {
       const words = await rowWords(page, 'People and their sign-in', 'Tao');
       const line = /\b\d+ devices?\b/.test(words);
       const column = await page.getByRole('columnheader', { name: 'Devices' }).isVisible();
+      expect(column, `the Devices column at ${width} px`).toBe(box(width) >= 766);
+      // who is on call: after the name on a wide table, a line of its own on a narrower one — once either way
+      const oncall = (await rowWords(page, 'People and their sign-in', 'Arm')).match(/On call/g) ?? [];
+      expect(oncall.length, `Arm's on-call words at ${width} px`).toBeLessThanOrEqual(1);
       expect([line, column].filter(Boolean), `${width} px: ${words}`).toHaveLength(1);
       await expect(page.getByRole('button', { name: 'Sign out other devices' })).toBeInViewport({ ratio: 1 });
     }
