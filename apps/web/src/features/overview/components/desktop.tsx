@@ -338,9 +338,9 @@ function NextStepCell({
 }
 
 /**
- * Status is 14rem at 820 (Owner and Response hidden) and 9rem from lg (the badge + incident link need ~8.5), where
- * the sidebar takes the room: at 1024 the table needed 711 px of 703, and at 1280 Site · why was squeezed to 104 px
- * (23 Nov 2026). A table the 14rem doesn't fit (a 768 window) takes the 9rem too.
+ * Status is 14rem at 820 (Response hidden, Owner a line under Site · why) and 9rem from lg (the badge + incident
+ * link need ~8.5), where the sidebar takes the room: at 1024 the table needed 711 px of 703, and at 1280 Site · why
+ * was squeezed to 104 px (23 Nov 2026). A table the 14rem doesn't fit (a 768 window) takes the 9rem too.
  */
 // eslint-disable-next-line dxt/no-hardcoded-design-values -- the measured need of the table with its 2 px frame, not a spacing
 const STATUS_WIDTH = 'min-w-56 @max-[713px]/issues:min-w-36 lg:min-w-36';
@@ -451,6 +451,15 @@ export function LiveIssuesTable({
                       >
                         {reasonLine(issue)}
                       </span>
+                      {/* below xl the Owner column steps aside and its name stands here (the hand-check card's
+                          words); the same viewport query as the column, so it shows exactly once at any font. It
+                          wraps between words, and inside one only when a single word is wider than the cell
+                          (a 28-letter name spilled into Since at 820) */}
+                      {site.ownerName && (
+                        <span className="text-xs wrap-break-word text-fg-secondary xl:hidden">
+                          Owner {site.ownerName}
+                        </span>
+                      )}
                     </span>
                   </Td>
                   {/* the duration stays on one line; "since yesterday 06:04" may wrap, or a day-old

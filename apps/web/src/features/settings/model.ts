@@ -510,6 +510,9 @@ export interface UserRow {
   meta: string;
   /** D-078: the Management badge beside the role. */
   management: boolean;
+  /** A signed-in non-Viewer with no Google Chat id: nobody can @mention them (D-085). The phone card's
+   * "No Chat id" and the narrow table's line both read it; a Viewer gets no alerts, so has none. */
+  noChatId: boolean;
 }
 
 function channelsOf(p: Person): string {
@@ -523,8 +526,8 @@ export function userRows(d: UsersData, now: Date): UserRow[] {
     const oncall = oncallOf(d, p, now);
     const last = lastActiveLabel(p, now);
     const lastLower = p.lastActive ? formatWhen(new Date(p.lastActive), now, { midSentence: true }) : null;
-    const lead =
-      oncall.text !== '—' ? oncall.text : !p.chatLinked && p.role !== 'viewer' ? 'No Chat id' : null;
+    const noChatId = !p.chatLinked && p.role !== 'viewer';
+    const lead = oncall.text !== '—' ? oncall.text : noChatId ? 'No Chat id' : null;
     return {
       key: p.id,
       personId: p.id,
@@ -538,6 +541,7 @@ export function userRows(d: UsersData, now: Date): UserRow[] {
       last,
       meta: [lead, lastLower].filter(Boolean).join(' · ') || '—',
       management: !!p.management,
+      noChatId,
     };
   });
   const invites: UserRow[] = d.invites.map((i) => ({
@@ -553,6 +557,7 @@ export function userRows(d: UsersData, now: Date): UserRow[] {
     last: 'Not signed in yet',
     meta: 'Can’t get alerts until their first sign-in',
     management: false,
+    noChatId: false,
   }));
   return [...people, ...invites];
 }

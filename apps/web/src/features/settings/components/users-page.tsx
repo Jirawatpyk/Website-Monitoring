@@ -66,6 +66,16 @@ const ONCALL_FROM = 756;
 const ONCALL_LINE_HIDE = '@min-[756px]/users:hidden';
 
 /**
+ * The table width from which Alert channels is a column: what the seven need with the 2 px frame (a 1235 px
+ * window with the sidebar; at 900, the old fold, the table scrolled 914 / 898). Below it only the value to act
+ * on stands under the person — "No Chat id", by the phone card's rule (`noChatId`, D-085); "Chat · Email" is the normal
+ * case, a Viewer's role badge and an invite's second line already say the rest.
+ */
+const CHANNELS_FROM = 916;
+// eslint-disable-next-line dxt/no-hardcoded-design-values -- the px of CHANNELS_FROM: a rem breakpoint moves with the browser font and the column's doesn't
+const CHANNELS_LINE_HIDE = '@min-[916px]/users:hidden';
+
+/**
  * Settings › Users & roles (boards Users, MUsers; spec §14.9, §35; S16, D-062). Admin only (the route
  * checks). From md: the table, the ⋯ menu and its dialogs; below md: view only (§22.5) — cards, a
  * sheet per person and the role matrix one role at a time.
@@ -193,9 +203,14 @@ export function UsersPageView({ data, now: nowIso }: { data: UsersData; now: str
             <span className="truncate text-xs text-fg-secondary">{r.sub}</span>
             {r.oncall.text !== '—' && (
               <span
-                className={`truncate text-xs ${r.oncall.live ? 'font-semibold' : 'text-fg-secondary'} ${ONCALL_LINE_HIDE}`}
+                className={`text-xs wrap-normal break-normal ${r.oncall.live ? 'font-semibold' : 'text-fg-secondary'} ${ONCALL_LINE_HIDE}`}
               >
                 {r.oncall.text}
+              </span>
+            )}
+            {r.noChatId && (
+              <span className={`text-xs wrap-normal break-normal text-fg-secondary ${CHANNELS_LINE_HIDE}`}>
+                No Chat id
               </span>
             )}
           </span>
@@ -224,7 +239,7 @@ export function UsersPageView({ data, now: nowIso }: { data: UsersData; now: str
       label: 'Alert channels',
       width: 160,
       // `hideBelow` measures the table's own width (S15): pixels, so 1440 keeps every column.
-      hideBelow: 900,
+      hideBelow: CHANNELS_FROM,
       render: (r) => <span className="text-sm text-fg-secondary">{r.channels}</span>,
     },
     {

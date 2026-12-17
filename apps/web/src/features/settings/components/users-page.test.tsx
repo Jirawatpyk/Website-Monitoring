@@ -75,6 +75,39 @@ describe('UsersPageView (Users, MUsers)', () => {
     expect(cell('arm@x')).toBe('Armarm@x');
   });
 
+  it('the narrow table’s Chat line under the person: only "No Chat id", never for a Viewer or an invite', () => {
+    const people = [
+      ...data.people.filter((p) => p.id !== ARM),
+      {
+        id: ARM,
+        name: 'Arm',
+        email: 'arm@x',
+        role: 'responder' as const,
+        chatLinked: false,
+        lastActive: null,
+      },
+      {
+        id: 'v',
+        name: 'Mint',
+        email: 'mint@x',
+        role: 'viewer' as const,
+        chatLinked: false,
+        lastActive: null,
+      },
+    ];
+    render(<UsersPageView data={{ ...data, people }} now={NOW} />);
+    const cell = (email: string) =>
+      screen
+        .getAllByRole('row')
+        .flatMap((r) => within(r).queryAllByText(email))
+        .map((e) => e.parentElement!.textContent)[0];
+    expect(cell('arm@x')).toBe('Armarm@xNo Chat id');
+    expect(cell('mint@x')).toBe('Mintmint@x');
+    expect(cell('tao@x')).toBe('Taotao@xAdmin backstop'); // the on-call line, no Chat line
+    const invite = screen.getAllByRole('row').find((r) => within(r).queryByText('new@x'))!;
+    expect(invite.textContent).not.toContain('No Chat id');
+  });
+
   it('a role change waits for every pick, then sends them (Done-when 2)', async () => {
     render(<UsersPageView data={data} now={NOW} />);
     const user = await openMenu('Nok', 'Change role…');
