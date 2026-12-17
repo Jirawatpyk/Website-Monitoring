@@ -53,6 +53,17 @@ const DOWN_TEXT =
 
 const FAILED = 'Couldn’t sign out. Check your connection and try again.';
 
+/**
+ * The table width from which Devices is a column (what all five need, with the 2 px frame); below it (1024 with its
+ * sidebar, an 820 window) the phone card's words stand under the name. `hideBelow` measures the table, so the line
+ * asks the same container for the same px.
+ */
+const DEVICES_FROM = 766;
+// eslint-disable-next-line dxt/no-hardcoded-design-values -- the px of DEVICES_FROM: a rem breakpoint moves with the browser font and the column's doesn't
+const DEVICES_LINE_HIDE = '@min-[766px]/people:hidden';
+// eslint-disable-next-line dxt/no-hardcoded-design-values -- the same px: below it the on-call words take a line of their own, where they aren't cut off
+const ONCALL_INLINE_HIDE = '@max-[766px]/people:hidden';
+
 /** `focusKey` for the section heading (a row key is a uuid or an address, never this). */
 const HEADING_TARGET = '<heading>';
 
@@ -91,12 +102,30 @@ export function SecurityPageView({ data, now: nowIso }: { data: SecurityData; no
       render: (r) => (
         <span className="flex min-w-0 items-center gap-3">
           <Avatar name={r.name} size="sm" />
-          <span className="min-w-0 truncate">
-            <span className="font-medium">{r.name}</span>
+          <span className="flex min-w-0 flex-col leading-snug">
+            <span className="truncate">
+              <span className="font-medium">{r.name}</span>
+              {r.oncall && (
+                <span
+                  className={`text-xs ${r.oncall.live ? 'font-semibold' : 'text-fg-secondary'} ${ONCALL_INLINE_HIDE}`}
+                >
+                  {' '}
+                  · {r.oncall.text}
+                </span>
+              )}
+            </span>
+            {/* an address that never signed in is "Not signed in yet" only (§35.6) */}
+            {r.personId && (
+              <span className={`truncate text-xs text-fg-secondary ${DEVICES_LINE_HIDE}`}>
+                {devicesWord(r.devices)}
+              </span>
+            )}
+            {/* a line of its own, as on Users, that wraps between words: after the name or the devices it was cut off */}
             {r.oncall && (
-              <span className={`text-xs ${r.oncall.live ? 'font-semibold' : 'text-fg-secondary'}`}>
-                {' '}
-                · {r.oncall.text}
+              <span
+                className={`text-xs wrap-normal break-normal ${r.oncall.live ? 'font-semibold' : 'text-fg-secondary'} ${DEVICES_LINE_HIDE}`}
+              >
+                {r.oncall.text}
               </span>
             )}
           </span>
@@ -109,6 +138,7 @@ export function SecurityPageView({ data, now: nowIso }: { data: SecurityData; no
       label: 'Devices',
       width: 72,
       align: 'end',
+      hideBelow: DEVICES_FROM,
       render: (r) => <span className="tabular-nums">{r.devices}</span>,
     },
     {
@@ -166,7 +196,7 @@ export function SecurityPageView({ data, now: nowIso }: { data: SecurityData; no
             {done?.text ?? 'Signing out takes effect now'}
           </span>
         </div>
-        <div ref={tableRef} className="hidden md:block">
+        <div ref={tableRef} className="@container/people hidden md:block">
           <DataTable
             label="People and their sign-in"
             rowKey="key"

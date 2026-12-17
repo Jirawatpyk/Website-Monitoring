@@ -88,6 +88,13 @@ function ProbeCardView({ card, now }: { card: ProbeCard; now: Date }) {
   );
 }
 
+/**
+ * The heartbeats' header keeps one line per column; on a card it doesn't fit (1024 with its sidebar, a 768 window:
+ * 756 px in 703) the two long ones wrap instead of pushing Status off the card.
+ */
+// eslint-disable-next-line dxt/no-hardcoded-design-values -- the measured need of the table with the card's 2 px frame, not a spacing
+const HEAD_WRAPS = '@max-[758px]/beats:whitespace-normal';
+
 /** Today's beats with seconds ("10:07:10"); an older one with its day. */
 function formatWhenShort(d: Date, now: Date) {
   return isSameBangkokDay(d, now) ? formatTimeWithSeconds(d) : formatWhen(d, now);
@@ -156,59 +163,61 @@ export function ProbesView({ data }: { data: ProbesData }) {
         ))}
       </div>
 
-      <Card
-        title="Heartbeats"
-        headingLevel={2}
-        // the board's note sits at the end of the title line (as the Incident page's "Newest first · UTC+7")
-        actions={
-          <span className="text-xs text-fg-secondary">
-            Pinged to Healthchecks.io, outside our system · grace and who is alerted per check
-          </span>
-        }
-      >
-        {/* row cards only on phones: at 820 the card is under 768 px, and six columns fit it (/verify 4 Nov) */}
-        <Table caption="Heartbeats" captionHidden stackBelow="sm" align="middle" bleed>
-          <THead>
-            <Tr>
-              <Th>Check</Th>
-              <Th>Runs on</Th>
-              <Th>Expected · grace</Th>
-              <Th>Missed → who is alerted</Th>
-              <Th>Last ping</Th>
-              <Th>Status</Th>
-            </Tr>
-          </THead>
-          <TBody>
-            {data.beats.map((b) => (
-              <Tr key={b.name}>
-                <Td label="Check" className="font-mono font-medium">
-                  {b.name}
-                </Td>
-                <Td label="Runs on">{b.on}</Td>
-                {/* one column for both: seven columns' 10ch minimums don't fit the card at 820 */}
-                <Td label="Expected · grace">{`${b.every} · grace ${b.grace}`}</Td>
-                <Td label="Missed → who is alerted">
-                  <Who pages={b.pages} />
-                </Td>
-                <Td label="Last ping">{b.lastAt ? agoText(b.lastAt, now) : '—'}</Td>
-                <Td label="Status">
-                  <BeatStatus row={b} />
-                </Td>
+      <div className="@container/beats">
+        <Card
+          title="Heartbeats"
+          headingLevel={2}
+          // the board's note sits at the end of the title line (as the Incident page's "Newest first · UTC+7")
+          actions={
+            <span className="text-xs text-fg-secondary">
+              Pinged to Healthchecks.io, outside our system · grace and who is alerted per check
+            </span>
+          }
+        >
+          {/* row cards only on phones: at 820 the card is under 768 px, and six columns fit it (/verify 4 Nov) */}
+          <Table caption="Heartbeats" captionHidden stackBelow="sm" align="middle" bleed>
+            <THead>
+              <Tr>
+                <Th>Check</Th>
+                <Th>Runs on</Th>
+                <Th className={HEAD_WRAPS}>Expected · grace</Th>
+                <Th className={HEAD_WRAPS}>Missed → who is alerted</Th>
+                <Th>Last ping</Th>
+                <Th>Status</Th>
               </Tr>
-            ))}
-          </TBody>
-        </Table>
-        {data.gapLines.length > 0 && (
-          <ul className="m-0 mt-aura-4 flex list-none flex-col gap-2 p-0 text-sm">
-            {data.gapLines.map((g) => (
-              <li key={g.at + g.text} className="flex flex-wrap gap-x-3">
-                <span className="font-medium">{formatWhen(new Date(g.at), now)}</span>
-                <span>{`${g.text}.`}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+            </THead>
+            <TBody>
+              {data.beats.map((b) => (
+                <Tr key={b.name}>
+                  <Td label="Check" className="font-mono font-medium">
+                    {b.name}
+                  </Td>
+                  <Td label="Runs on">{b.on}</Td>
+                  {/* one column for both: seven columns' 10ch minimums don't fit the card at 820 */}
+                  <Td label="Expected · grace">{`${b.every} · grace ${b.grace}`}</Td>
+                  <Td label="Missed → who is alerted">
+                    <Who pages={b.pages} />
+                  </Td>
+                  <Td label="Last ping">{b.lastAt ? agoText(b.lastAt, now) : '—'}</Td>
+                  <Td label="Status">
+                    <BeatStatus row={b} />
+                  </Td>
+                </Tr>
+              ))}
+            </TBody>
+          </Table>
+          {data.gapLines.length > 0 && (
+            <ul className="m-0 mt-aura-4 flex list-none flex-col gap-2 p-0 text-sm">
+              {data.gapLines.map((g) => (
+                <li key={g.at + g.text} className="flex flex-wrap gap-x-3">
+                  <span className="font-medium">{formatWhen(new Date(g.at), now)}</span>
+                  <span>{`${g.text}.`}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card title="Who hears about monitor faults" headingLevel={2}>

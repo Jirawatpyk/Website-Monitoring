@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { Badge } from '@jirawatpyk/aura-react';
 import {
   IconBan,
@@ -125,6 +125,22 @@ export function incidentText(i: IncidentLinkData, now: Date): string {
   return line.replace(`${id} · `, `${id} · ${how} · `);
 }
 
+/**
+ * "5 d 14 h" never splits over two lines in a narrow cell: it reads as two figures then (§13). A nowrap span, not
+ * no-break spaces, so the link's accessible name keeps its plain words.
+ */
+export function keepDurations(text: string): ReactNode[] {
+  return text.split(/(\d+ (?:d|h|min|s)\b(?: \d+ (?:h|min|s)\b)?)/).map((part, i) =>
+    i % 2 ? (
+      <span key={i} className="whitespace-nowrap">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
 export function IncidentLink({
   incident,
   now,
@@ -139,7 +155,7 @@ export function IncidentLink({
       href={`/incidents/${incident.id}`}
       className={`text-xs font-medium underline underline-offset-2 ${TOUCH_HIT} ${incidentTone(incident.state)} ${className}`}
     >
-      {incidentText(incident, now)}
+      {keepDurations(incidentText(incident, now))}
     </Link>
   );
 }

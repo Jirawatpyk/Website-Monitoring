@@ -337,6 +337,14 @@ function NextStepCell({
   );
 }
 
+/**
+ * Status is 14rem at 820 (Owner and Response hidden) and 9rem from lg (the badge + incident link need ~8.5), where
+ * the sidebar takes the room: at 1024 the table needed 711 px of 703, and at 1280 Site · why was squeezed to 104 px
+ * (23 Nov 2026). A table the 14rem doesn't fit (a 768 window) takes the 9rem too.
+ */
+// eslint-disable-next-line dxt/no-hardcoded-design-values -- the measured need of the table with its 2 px frame, not a spacing
+const STATUS_WIDTH = 'min-w-56 @max-[713px]/issues:min-w-36 lg:min-w-36';
+
 /** Live issues (§21.4): one row per site with a reason; the whole row opens Site detail. */
 export function LiveIssuesTable({
   issues,
@@ -357,7 +365,7 @@ export function LiveIssuesTable({
     <section
       aria-labelledby={`${LIVE_ISSUES_ID}-title`}
       id={LIVE_ISSUES_ID}
-      className="@container flex scroll-mt-4 flex-col gap-3"
+      className="@container/issues flex scroll-mt-4 flex-col gap-3"
     >
       <div className="flex items-center justify-between gap-4">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -409,10 +417,7 @@ export function LiveIssuesTable({
                   key={site.id}
                   className="relative hover:bg-bg-surface-hover has-[a.overview-row:focus-visible]:outline-2 has-[a.overview-row:focus-visible]:-outline-offset-2 has-[a.overview-row:focus-visible]:outline-focus-ring"
                 >
-                  {/* 14rem at 820 (Owner and Response hidden); 9rem from xl (the badge + incident link
-                      need ~8.5) so Site · why keeps its room at 1280 (it was squeezed to 104 px and the
-                      table scrolled 6–11 px, 23 Nov 2026) */}
-                  <Td className="min-w-56 xl:min-w-36">
+                  <Td className={STATUS_WIDTH}>
                     <span className="flex flex-col items-start gap-1">
                       {site.status ? (
                         <SiteStatusBadge status={site.status} />
