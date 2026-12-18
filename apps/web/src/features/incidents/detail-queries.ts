@@ -515,16 +515,15 @@ export async function loadIncident(
     i.l0_user_id = null;
   }
 
-  const primary = (
-    i.sites.monitors as {
-      id?: string;
-      url: string;
-      is_primary: boolean;
-      timeout_ms?: number;
-      allowed_redirect_domains?: string[];
-      monitor_status?: MonitorStatusRow | MonitorStatusRow[] | null;
-    }[]
-  ).find((m) => m.is_primary);
+  const siteMonitors = i.sites.monitors as {
+    id?: string;
+    url: string;
+    is_primary: boolean;
+    timeout_ms?: number;
+    allowed_redirect_domains?: string[];
+    monitor_status?: MonitorStatusRow | MonitorStatusRow[] | null;
+  }[];
+  const primary = siteMonitors.find((m) => m.is_primary);
   const monitorId = i.monitor_id;
   // From the first failed check (`started_at`): a passing check before it isn't evidence.
   const aroundFrom = i.started_at;
@@ -666,9 +665,10 @@ export async function loadIncident(
     current === 'problem' && i.severity === 'down' && !i.recovered_at
       ? stillFailingHeader(i.sites.name, ladderEvents)
       : null;
-  // The title stays the PROBLEM AGAIN's (§19.7); the cause is what holds the drop now — on a partial
-  // recovery the home page's monitor may name something else than the event did (INC-0081).
-  const nowCause = still?.partial ? liveCauseOf(primary?.monitor_status) : null;
+  // The title stays the PROBLEM AGAIN's (§19.7); the cause is what holds the drop now — on a home-page
+  // partial recovery its monitor may by now name something else than the event did (INC-0081: a crawler
+  // fetch, "(as Googlebot)"). A key page keeps §37.2's "Key page /booking → …"; its checks show live.
+  const nowCause = still?.partial && !still.partial.path ? liveCauseOf(primary?.monitor_status) : null;
   const view = still
     ? {
         ...built,
@@ -714,7 +714,7 @@ export async function loadIncident(
           path: still.partial.path,
           trigger: still.partial.trigger ?? TRIGGER_LABELS[i.trigger],
           code: still.partial.triggerCode,
-          // The home page's monitor as of its last round; a key page holding it leaves the event's words.
+          // The home page's monitor as of its last round (a key page keeps the event's words).
           cause: nowCause ?? still.cause,
           downTrigger: downTriggerOf(i.trigger, ladderEvents),
           since: nowSince,
