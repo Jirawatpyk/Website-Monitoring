@@ -242,13 +242,21 @@ interface DetailRow extends IncidentRow {
 /** The engine's verdict for a monitor after its last judged round (staff-only by RLS, as the page). */
 interface MonitorStatusRow {
   status: string;
+  trigger?: string | null;
   cause: string | null;
 }
 
-/** The home page's own PROBLEM cause this round, or null when it isn't in a PROBLEM. */
-export function liveCauseOf(ms: MonitorStatusRow | MonitorStatusRow[] | null | undefined): string | null {
+/**
+ * The home page's own PROBLEM this round — its trigger and cause together, so the label and the words
+ * never come from two sources (spec-checker M1) — or null when it isn't in a PROBLEM.
+ */
+export function liveCauseOf(
+  ms: MonitorStatusRow | MonitorStatusRow[] | null | undefined,
+): { code: Trigger | null; cause: string } | null {
   const row = Array.isArray(ms) ? ms[0] : ms;
-  return row?.status === 'problem' && row.cause?.trim() ? row.cause.trim() : null;
+  if (row?.status !== 'problem' || !row.cause?.trim()) return null;
+  const code = row.trigger && row.trigger in TRIGGER_LABELS ? (row.trigger as Trigger) : null;
+  return { code, cause: row.cause.trim() };
 }
 
 interface CheckRow {
@@ -494,7 +502,7 @@ export async function loadIncident(
        root_cause_category, root_cause, root_cause_fix, preventive_action, site_id, monitor_id, l0_user_id, alerted_at, escalation_plan,${restart ? ' ladder_restarted_at,' : ''}
        l0:profiles!incidents_l0_user_id_fkey(is_active, role),
        sites!inner(name, tier, primary_owner_id, backup_owner_id, is_active,
-         monitors(id, url, is_primary, timeout_ms, allowed_redirect_domains, monitor_status(status, cause)),
+         monitors(id, url, is_primary, timeout_ms, allowed_redirect_domains, monitor_status(status, trigger, cause)),
          clients(am_user_id, name, language, is_internal))`;
     return db
       .from('incidents')
@@ -668,13 +676,14 @@ export async function loadIncident(
   // The title stays the PROBLEM AGAIN's (§19.7); the cause is what holds the drop now — on a home-page
   // partial recovery its monitor may by now name something else than the event did (INC-0081: a crawler
   // fetch, "(as Googlebot)"). A key page keeps §37.2's "Key page /booking → …"; its checks show live.
-  const nowCause = still?.partial && !still.partial.path ? liveCauseOf(primary?.monitor_status) : null;
+  // The trigger travels with it: a drop opened as Redirect whose home page is now Slow says Slow (D-087).
+  const live = still?.partial && !still.partial.path ? liveCauseOf(primary?.monitor_status) : null;
   const view = still
     ? {
         ...built,
         title: still.title,
         titleShort: still.short ?? null,
-        cause: nowCause ?? still.cause ?? built.cause,
+        cause: live?.cause ?? still.cause ?? built.cause,
       }
     : built;
   // §37.4: the failing key page's own checks beside the home page's — from its first fail at the
@@ -712,10 +721,13 @@ export async function loadIncident(
       ? {
           what: still.partial.path ?? still.title.split(' · ').slice(1).join(' · '),
           path: still.partial.path,
-          trigger: still.partial.trigger ?? TRIGGER_LABELS[i.trigger],
-          code: still.partial.triggerCode,
-          // The home page's monitor as of its last round (a key page keeps the event's words).
-          cause: nowCause ?? still.cause,
+          // The home page's monitor as of its last round, trigger and words together (a key page keeps
+          // the event's).
+          trigger: live?.code
+            ? TRIGGER_LABELS[live.code]
+            : (still.partial.trigger ?? TRIGGER_LABELS[i.trigger]),
+          code: live?.code ?? still.partial.triggerCode,
+          cause: live?.cause ?? still.cause,
           downTrigger: downTriggerOf(i.trigger, ladderEvents),
           since: nowSince,
           downFrom: (downDrops[0]?.start ?? new Date(i.started_at)).toISOString(),

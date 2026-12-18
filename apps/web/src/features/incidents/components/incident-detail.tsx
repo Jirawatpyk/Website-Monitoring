@@ -306,7 +306,7 @@ export function IncidentDetailView({
                 variant="outline"
               >{`Trigger: ${d.stillFailing?.trigger ?? d.triggerLabel}`}</Badge>
             </span>
-            <span className="text-sm text-fg-secondary">
+            <span className="min-w-0 text-sm wrap-break-word text-fg-secondary">
               {[
                 v.cause,
                 // a page change has no failed check: the board shows only its cause (§26.3)
