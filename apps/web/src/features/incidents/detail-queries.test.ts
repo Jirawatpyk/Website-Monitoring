@@ -5,8 +5,17 @@ vi.mock('@/server/db', () => ({ serviceDb: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
 vi.mock('@/lib/auth/session', () => ({ getAccess: vi.fn() }));
 
-const { ackInHoursOf, newestInOrder, downTriggerOf, incidentAccept, keyPageRows, locationsOf } =
-  await import('./detail-queries');
+const {
+  ackInHoursOf,
+  newestInOrder,
+  downTriggerOf,
+  incidentAccept,
+  holderOf,
+  keyPageRows,
+  liveCauseOf,
+  locationsOf,
+  stillWordsOf,
+} = await import('./detail-queries');
 
 describe('newestInOrder (the capped timeline, engine-reviewer M1)', () => {
   it('past the cap keeps the newest rows — the ok_two_rounds after 5,000 fillers — in time order', async () => {
@@ -193,5 +202,121 @@ describe('incidentAccept (S09d, §26.6)', () => {
         nameOf,
       ),
     ).toBeNull();
+  });
+});
+
+describe('liveCauseOf — what holds a partial recovery now (INC-0081)', () => {
+  const googlebot = '/ → fl-8055485.myshopify.example · not in this site’s allowlist (as Googlebot)';
+  it.each([
+    [
+      'the home page in a PROBLEM: its trigger and cause together',
+      { status: 'problem', trigger: 'redirect', cause: googlebot },
+      { code: 'redirect', cause: googlebot },
+    ],
+    [
+      'as PostgREST nests it (an array)',
+      [{ status: 'problem', trigger: 'redirect', cause: ` ${googlebot} ` }],
+      { code: 'redirect', cause: googlebot },
+    ],
+    [
+      'the drop opened as Redirect and is now Slow: Slow, never a Redirect label on Slow words (D-087)',
+      { status: 'problem', trigger: 'slow', cause: 'p50 6.2 s over 5 s (3 rounds)' },
+      { code: 'slow', cause: 'p50 6.2 s over 5 s (3 rounds)' },
+    ],
+    [
+      'an unknown trigger: the words, no code',
+      { status: 'problem', trigger: 'x', cause: 'c' },
+      { code: null, cause: 'c' },
+    ],
+    ['OK (a key page holds it): none', { status: 'ok', trigger: null, cause: null }, null],
+    ['a PROBLEM with no words: none', { status: 'problem', trigger: 'slow', cause: '  ' }, null],
+    ['no row yet: none', null, null],
+  ] as const)('%s', (_name, row, expected) => {
+    expect(liveCauseOf(row as Parameters<typeof liveCauseOf>[0])).toEqual(expected);
+  });
+});
+
+describe('holderOf — which monitor holds a home-page partial recovery now (D-087)', () => {
+  const redirect = { status: 'problem', trigger: 'redirect', cause: '/ → shop.example (as Googlebot)' };
+  const notFound = {
+    status: 'problem',
+    trigger: 'key_page',
+    cause: 'Home OK · /contact-us → HTTP 404 (BKK, SIN, TYO)',
+  };
+  const ok = { status: 'ok', trigger: null, cause: null };
+  it.each([
+    [
+      'the home page still in a PROBLEM: the home page',
+      redirect,
+      [notFound],
+      { code: 'redirect', cause: redirect.cause },
+    ],
+    [
+      'the home page OK, a key page 404 (INC-0081 after the move): the key page',
+      ok,
+      [ok, notFound],
+      { code: 'key_page', cause: notFound.cause },
+    ],
+    ['the home page OK, every key page OK: none (the event’s words stand)', ok, [ok], null],
+    ['no home page row yet: none, never a key page guessed', null, [notFound], null],
+  ] as const)('%s', (_name, home, keys, expected) => {
+    expect(holderOf(home, keys)).toEqual(expected);
+  });
+});
+
+describe('stillWordsOf — one source for the words of a partial recovery (D-087)', () => {
+  const partial = {
+    homeBackAt: '2026-12-18T02:18:01Z',
+    path: null,
+    monitorUrl: 'https://fujilinks.example/',
+    trigger: 'Redirect',
+    triggerCode: 'redirect' as const,
+  };
+  const still = {
+    title: 'Fuji Links · redirects to fl-8055485.myshopify.example',
+    cause: '/ → fl-8055485.myshopify.example · not in this site’s allowlist',
+    partial,
+  };
+  it('no live row (none yet, or OK): the PROBLEM AGAIN’s words', () => {
+    expect(stillWordsOf(still, null, 'Hard fail')).toEqual({
+      path: null,
+      what: 'redirects to fl-8055485.myshopify.example',
+      trigger: 'Redirect',
+      code: 'redirect',
+      cause: still.cause,
+      short: null,
+    });
+  });
+  it('the same trigger live: its cause, the event’s short words, the event’s title (no short)', () => {
+    const live = { code: 'redirect' as const, cause: `${still.cause} (as Googlebot)` };
+    expect(stillWordsOf(still, live, 'Hard fail')).toMatchObject({
+      what: 'redirects to fl-8055485.myshopify.example',
+      code: 'redirect',
+      cause: live.cause,
+      short: null,
+    });
+  });
+  it('opened as Redirect, now a TLS chain: every word from the live row, the h1 too (N1, /verify E)', () => {
+    const live = { code: 'tls_chain' as const, cause: 'TLS chain misconfigured (BKK, SIN, TYO)' };
+    expect(stillWordsOf(still, live, 'Hard fail')).toEqual({
+      path: null,
+      what: 'TLS chain misconfigured',
+      trigger: 'TLS chain',
+      code: 'tls_chain',
+      cause: live.cause,
+      short: 'TLS chain misconfigured',
+    });
+  });
+  it.each([
+    [
+      'a key page took over',
+      'key_page',
+      'Home OK · /contact-us → HTTP 404 (BKK, SIN, TYO)',
+      'Key page still failing',
+    ],
+    ['now slow', 'slow', 'p50 6.2 s over 5 s (3 rounds)', 'Slow still failing'],
+    ['now the SSL expiry', 'ssl', 'SSL certificate expires in 10 days (Mon 28 Dec)', 'still SSL expiring'],
+  ] as const)('opened as Redirect, %s: the h1 says so', (_name, code, cause, short) => {
+    expect(stillWordsOf(still, { code, cause }, 'Hard fail').short).toBe(short);
   });
 });

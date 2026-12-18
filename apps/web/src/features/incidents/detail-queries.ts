@@ -49,6 +49,8 @@ import {
   type EventRow,
   type Gate,
   type ListIncident,
+  stillPhrase,
+  type StillFailingHeader,
   type TimelineItem,
 } from './model';
 import { loadOnCallNow } from './oncall-now';
@@ -121,6 +123,14 @@ export interface IncidentDetail {
     path: string | null;
     /** "Key page" — what the incident is now; `downTrigger` is the DOWN's ("Hard fail"). */
     trigger: string;
+    /** Its code: only `tls_chain` is worded as the home page's own certificate chain (D-029). */
+    code: Trigger | null;
+    /**
+     * What holds it now, as the home page's monitor says it this round ("/ → x.example · not in this
+     * site's allowlist (as Googlebot)") — it can differ from the PROBLEM AGAIN's words (INC-0081: a
+     * crawler fetch held a Redirect after the probes passed). Null without one.
+     */
+    cause: string | null;
     downTrigger: string;
     /** When the home page came back (ISO). */
     since: string;
@@ -229,6 +239,77 @@ interface DetailRow extends IncidentRow {
   sites: IncidentRow['sites'] & {
     clients: { am_user_id: string | null; name: string; language: string; is_internal: boolean } | null;
   };
+}
+
+/** The engine's verdict for a monitor after its last judged round (every active person reads it: `is_staff()`). */
+interface MonitorStatusRow {
+  status: string;
+  trigger?: string | null;
+  cause: string | null;
+}
+
+/**
+ * The home page's own PROBLEM this round — its trigger and cause together, so the label and the words
+ * never come from two sources (spec-checker M1) — or null when it isn't in a PROBLEM.
+ */
+export function liveCauseOf(
+  ms: MonitorStatusRow | MonitorStatusRow[] | null | undefined,
+): { code: Trigger | null; cause: string } | null {
+  const row = Array.isArray(ms) ? ms[0] : ms;
+  if (row?.status !== 'problem' || !row.cause?.trim()) return null;
+  const code = row.trigger && row.trigger in TRIGGER_LABELS ? (row.trigger as Trigger) : null;
+  return { code, cause: row.cause.trim() };
+}
+
+/**
+ * Which monitor holds a home-page partial recovery now (D-087): the home page while it is in a PROBLEM;
+ * once its own row reads OK, the first key page in one (its own cause, "Home OK · /contact-us → HTTP
+ * 404 …"). Null when the engine hasn't written a row yet or nothing is in a PROBLEM — the
+ * event's words then stand.
+ */
+export function holderOf(
+  home: MonitorStatusRow | MonitorStatusRow[] | null | undefined,
+  keyPages: readonly (MonitorStatusRow | MonitorStatusRow[] | null | undefined)[],
+): { code: Trigger | null; cause: string } | null {
+  const own = liveCauseOf(home);
+  if (own) return own;
+  const homeRow = Array.isArray(home) ? home[0] : home;
+  if (!homeRow) return null;
+  for (const k of keyPages) {
+    const held = liveCauseOf(k);
+    if (held) return { code: held.code ?? 'key_page', cause: held.cause };
+  }
+  return null;
+}
+
+/**
+ * What a partial recovery is now (D-087): the home page's monitor as of its last round — trigger, code,
+ * cause and short words from that one row — else the PROBLEM AGAIN's. A live trigger other than the
+ * event's brings its own words (spec-checker N1: a drop opened as Redirect, now a TLS chain, must not read
+ * "redirects to …" beside "certificate chain"). A key page keeps the event's (`live` is null for it).
+ */
+export function stillWordsOf(
+  still: Pick<StillFailingHeader, 'title' | 'cause'> & {
+    partial: NonNullable<StillFailingHeader['partial']>;
+  },
+  live: { code: Trigger | null; cause: string } | null,
+  fallbackLabel: string,
+): Pick<NonNullable<IncidentDetail['stillFailing']>, 'what' | 'trigger' | 'code' | 'cause'> & {
+  /** Only when the cause has changed since the PROBLEM AGAIN: the h1's short words (Tao, 18 Dec /verify). */
+  short: string | null;
+} {
+  const p = still.partial;
+  const switched = !!live && live.code !== p.triggerCode;
+  const words = {
+    path: p.path,
+    // a live cause without its location list ("TLS chain misconfigured", as the event's summary reads)
+    what:
+      p.path ??
+      (switched ? live!.cause.replace(/ \([^()]*\)$/, '') : still.title.split(' · ').slice(1).join(' · ')),
+    trigger: live?.code ? TRIGGER_LABELS[live.code] : (p.trigger ?? fallbackLabel),
+    code: live?.code ?? p.triggerCode,
+  };
+  return { ...words, cause: live?.cause ?? still.cause, short: switched ? stillPhrase(words) : null };
 }
 
 interface CheckRow {
@@ -474,7 +555,7 @@ export async function loadIncident(
        root_cause_category, root_cause, root_cause_fix, preventive_action, site_id, monitor_id, l0_user_id, alerted_at, escalation_plan,${restart ? ' ladder_restarted_at,' : ''}
        l0:profiles!incidents_l0_user_id_fkey(is_active, role),
        sites!inner(name, tier, primary_owner_id, backup_owner_id, is_active,
-         monitors(id, url, is_primary, timeout_ms, allowed_redirect_domains),
+         monitors(id, url, is_primary, timeout_ms, allowed_redirect_domains, removed_at, monitor_status(status, trigger, cause)),
          clients(am_user_id, name, language, is_internal))`;
     return db
       .from('incidents')
@@ -495,15 +576,16 @@ export async function loadIncident(
     i.l0_user_id = null;
   }
 
-  const primary = (
-    i.sites.monitors as {
-      id?: string;
-      url: string;
-      is_primary: boolean;
-      timeout_ms?: number;
-      allowed_redirect_domains?: string[];
-    }[]
-  ).find((m) => m.is_primary);
+  const siteMonitors = i.sites.monitors as {
+    id?: string;
+    url: string;
+    is_primary: boolean;
+    timeout_ms?: number;
+    allowed_redirect_domains?: string[];
+    removed_at?: string | null;
+    monitor_status?: MonitorStatusRow | MonitorStatusRow[] | null;
+  }[];
+  const primary = siteMonitors.find((m) => m.is_primary);
   const monitorId = i.monitor_id;
   // From the first failed check (`started_at`): a passing check before it isn't evidence.
   const aroundFrom = i.started_at;
@@ -645,8 +727,33 @@ export async function loadIncident(
     current === 'problem' && i.severity === 'down' && !i.recovered_at
       ? stillFailingHeader(i.sites.name, ladderEvents)
       : null;
+  // The title stays the PROBLEM AGAIN's (§19.7); the cause is what holds the drop now — on a home-page
+  // partial recovery its monitor may by now name something else than the event did (INC-0081: a crawler
+  // fetch, "(as Googlebot)"). A key page keeps §37.2's "Key page /booking → …"; its checks show live.
+  // The trigger travels with it: a drop opened as Redirect whose home page is now Slow says Slow (D-087).
+  // The home page cleared but a key page took over (INC-0081 again: /contact-us 404 after the move) —
+  // name the key page rather than the home page's old trigger.
+  const live =
+    still?.partial && !still.partial.path
+      ? holderOf(
+          primary?.monitor_status,
+          // a removed key page keeps its last row; it holds nothing
+          siteMonitors.filter((m) => !m.is_primary && !m.removed_at).map((m) => m.monitor_status),
+        )
+      : null;
+  const words =
+    still?.partial && current === 'problem'
+      ? stillWordsOf({ ...still, partial: still.partial }, live, TRIGGER_LABELS[i.trigger])
+      : null;
+  // The h1 is the PROBLEM AGAIN's (§19.7) until the cause changes inside the drop; then it says what
+  // still fails now, as the badge does (Tao, 18 Dec /verify: "redirects to …" beside "TLS chain").
   const view = still
-    ? { ...built, title: still.title, titleShort: still.short ?? null, cause: still.cause ?? built.cause }
+    ? {
+        ...built,
+        title: words?.short ? `${i.sites.name} · ${words.short}` : still.title,
+        titleShort: words?.short ?? still.short ?? null,
+        cause: live?.cause ?? still.cause ?? built.cause,
+      }
     : built;
   // §37.4: the failing key page's own checks beside the home page's — from its first fail at the
   // partial recovery, and its latest.
@@ -679,11 +786,13 @@ export async function loadIncident(
   if (keyChecks?.[1].error) throw new Error(`check_results: ${keyChecks[1].error.message}`);
   const downDrops = drops.filter((d) => d.severity === 'down');
   const stillFailing: IncidentDetail['stillFailing'] =
-    still?.partial && current === 'problem'
+    still?.partial && words
       ? {
-          what: still.partial.path ?? still.title.split(' · ').slice(1).join(' · '),
+          what: words.what,
+          trigger: words.trigger,
+          code: words.code,
+          cause: words.cause,
           path: still.partial.path,
-          trigger: still.partial.trigger ?? TRIGGER_LABELS[i.trigger],
           downTrigger: downTriggerOf(i.trigger, ladderEvents),
           since: nowSince,
           downFrom: (downDrops[0]?.start ?? new Date(i.started_at)).toISOString(),

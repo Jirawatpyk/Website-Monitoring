@@ -301,3 +301,46 @@ describe('crawlerIssue', () => {
     });
   });
 });
+
+// INC-0081 (Fuji Links, 18 Dec 2026): the site moved to Shopify. The 09:18 round came back from the DOWN
+// with the probes ending on the shop's temporary address (PROBLEM AGAIN · Redirect, no view). The probes
+// were clean afterwards and it recovered right after the 10:00 crawler run — a crawler-timed hold, not
+// confirmed on production (the 09:30 fetch's final URL wasn't read). This replays the likely path: a
+// crawler fetch still ending on the temporary address holds the drop, and the monitor's cause then names
+// the view, which the incident page must show instead of the 09:18 words.
+describe('decideSite — INC-0081, a crawler view holds a Redirect after the probes pass', () => {
+  const shop = 'https://fl-8055485.myshopify.example/';
+  const redirect: MonitorCarry = { ...NEW_MONITOR, status: 'problem', trigger: 'redirect' };
+  // As INC-0081 was: a DOWN incident whose open drop is a PROBLEM (D-023's partial recovery).
+  const open: OpenIncident = {
+    id: 'inc-81',
+    state: 'unacked',
+    severity: 'down',
+    episodeSeverity: 'problem',
+    hasRootCause: false,
+  };
+
+  it('09:18: the probes end off the allowlist → a Redirect with no view', () => {
+    const d = decideSite(site([monitor('home', all('pass', { finalUrl: shop }))]));
+    expect(d).toMatchObject({ kind: 'problem', trigger: 'redirect', detail: { kind: 'redirect' } });
+    expect(d.kind === 'problem' && 'view' in d.detail).toBe(false);
+  });
+
+  it('09:33: the probes are clean, the 09:30 Googlebot fetch is not → still a PROBLEM, its cause from Googlebot', () => {
+    const d = decideSite(
+      site([monitor('home', clean, { carry: redirect, crawler: [fact({ finalUrl: shop })] })], { open }),
+    );
+    expect(d).toMatchObject({ kind: 'none', status: 'problem' });
+    expect(d.kind === 'none' && d.monitors[0]).toMatchObject({
+      status: 'problem',
+      trigger: 'redirect',
+      detail: { kind: 'redirect', host: 'fl-8055485.myshopify.example', locations: [], view: 'googlebot' },
+    });
+  });
+
+  it('10:00: a clean fetch → it recovers', () => {
+    expect(
+      decideSite(site([monitor('home', clean, { carry: redirect, crawler: [fact()] })], { open })),
+    ).toMatchObject({ kind: 'recover' });
+  });
+});

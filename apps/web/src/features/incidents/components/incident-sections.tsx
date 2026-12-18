@@ -27,7 +27,7 @@ import {
 } from '@dxt/shared';
 import { GLYPH_LEGEND, GLYPHS, type LocationGlyph } from '@/components/site-cells';
 import type { CheckCell, IncidentDetail } from '../detail-queries';
-import type { TimelineItem } from '../model';
+import { isExpiry, stillPhrase, type TimelineItem } from '../model';
 import { FlapRun } from './flap-run';
 import { PAGE_CHANGE_HOLD_FETCHES } from '@dxt/engine';
 
@@ -107,7 +107,7 @@ export function FactsStrip({ detail: d, now }: { detail: IncidentDetail; now: Da
           {
             label: 'PROBLEM SINCE',
             value: problemSince(d, now),
-            caption: `${formatDuration(Math.max(1, Math.round((now.getTime() - Date.parse(d.stillFailing.since)) / 60_000)))} · ${d.stillFailing.path ? `${d.stillFailing.path} still failing` : d.stillFailing.what}`,
+            caption: `${formatDuration(Math.max(1, Math.round((now.getTime() - Date.parse(d.stillFailing.since)) / 60_000)))} · ${stillWhat(d.stillFailing)}`,
             warning: true,
           },
         ]
@@ -279,7 +279,9 @@ export function LatestRoundCard({ detail: d }: { detail: IncidentDetail }) {
         counted.map((l) => l.latest!.glyph),
         // Still in a PROBLEM drop (not recovered): its cause isn't in the HTTP result.
         d.nowSeverity === 'problem' && ['unacked', 'escalated', 'acknowledged'].includes(d.state)
-          ? d.triggerLabel
+          ? d.stillFailing && isExpiry(d.stillFailing)
+            ? stillWhat(d.stillFailing)
+            : (d.stillFailing?.trigger ?? d.triggerLabel)
           : null,
       )}
     >
@@ -449,17 +451,34 @@ function StillFailingNote({ detail: d }: { detail: IncidentDetail }) {
     const words = failing[0]?.latest?.text.replace(/ · [\d.]+ (s|ms)$/, '');
     lead = `Home page OK · ${s.keyPage.path} still failing.`;
     text = ` The home page has passed at ${home} of ${n} since ${since}, so the DOWN ended there; ${s.keyPage.path} ${words ? `answers ${words}` : 'fails'} at ${failing.length} of ${n}, so the incident stays open as a PROBLEM (${s.trigger}). It clears after 2 OK rounds of ${s.keyPage.path}.`;
-  } else {
+  } else if (s.code === 'tls_chain') {
     // The home page's own certificate chain (D-029): it answers, so the DOWN ended; the chain still fails.
     lead = `Home page answers · ${s.what}.`;
     text = ` The home page has answered since ${since}, so the DOWN ended there; its certificate chain still fails, so the incident stays open as a PROBLEM (${s.trigger}). It clears after 2 OK rounds.`;
+  } else if (isExpiry(s)) {
+    // D-068 (§40.2): a DOWN that came back with the certificate / domain still due — the timeline's "Back
+    // up · still SSL expiring"; it ends at the renewal, not after OK rounds.
+    lead = `Home page answers · ${stillWhat(s)}.`;
+    text = ` The home page has answered since ${since}, so the DOWN ended there.${s.cause ? ` ${sentence(s.cause)}` : ''} The incident stays open for the expiry until it is renewed.`;
+  } else if (s.code === 'blocked_unverified') {
+    // A later round in the same drop blocked with the verifier unavailable (D-001): the home page didn't
+    // answer in it, so the note never says it does (spec-checker N2).
+    lead = `Home page ${stillWhat(s)}.`;
+    text = ` The home page came back at ${since}, so the DOWN ended there; since then bot protection blocked the checks and the browser couldn't verify the page. The incident stays open as a PROBLEM (${s.trigger}) and needs 2 OK rounds once it clears.`;
+  } else {
+    // Any other trigger on the home page (a redirect, a keyword, slow, a crawler view…): name what holds
+    // it now — the monitor's own cause, which can differ from the PROBLEM AGAIN's words (INC-0081, D-087).
+    // A crawler view or a page change clears at its next clean fetch, not at a round: the Resolve card's words.
+    lead = `Home page answers · ${stillWhat(s)}.`;
+    text = ` The home page has answered since ${since}, so the DOWN ended there.${s.cause ? ` Still failing: ${sentence(s.cause)}` : ''} The incident stays open as a PROBLEM (${s.trigger}) and needs 2 OK rounds once it clears.`;
   }
   return (
     <p className="m-0 mt-3 flex items-start gap-2.5 rounded-aura-md border border-alert-warning-border bg-alert-warning-bg p-aura-3 text-sm">
       <span className="flex pt-0.5 text-alert-warning-fg [&_svg]:size-4" aria-hidden>
         <IconTriangleAlert />
       </span>
-      <span>
+      {/* a cause can be a long unbroken host (up to 500 characters): it wraps inside the note */}
+      <span className="min-w-0 wrap-break-word">
         <b className="font-semibold">{lead}</b>
         {text}
       </span>
@@ -493,7 +512,9 @@ export function roundVerdict(glyphs: readonly string[], stillProblem?: string | 
   const n = glyphs.length;
   const pass = glyphs.filter((g) => g === 'pass').length;
   const hard = glyphs.filter((g) => g === 'fail').length;
-  if (pass === n && stillProblem) return `${n}/${n} pass · ${stillProblem} still failing → PROBLEM`;
+  // D-068: an expiry reads "still SSL expiring", as the timeline; anything else "Keyword still failing".
+  const still = stillProblem?.startsWith('still ') ? stillProblem : `${stillProblem} still failing`;
+  if (pass === n && stillProblem) return `${n}/${n} pass · ${still} → PROBLEM`;
   if (pass === n) return `${n}/${n} pass → OK`;
   if (hard >= 2) return `${hard}/${n} hard fail → DOWN`;
   return `${n - pass}/${n} failing`;
@@ -516,10 +537,26 @@ export function evidenceSummary(
     return `Home page passes at ${home} of ${n} · ${key.path} fails at ${fails} of ${n} → PROBLEM (${d.stillFailing!.trigger})`;
   }
   if (d.stillFailing) {
-    // The home page's own chain (no key page): it answers, the chain fails — not the DOWN's verdict.
-    const latest = d.locations.filter((l) => l.latest);
-    const chain = latest.filter((l) => l.latest!.glyph === 'chain').length;
-    return `Home page answers at ${latest.length} of ${latest.length} · TLS chain error at ${chain} of ${latest.length} → PROBLEM (${d.stillFailing.trigger})`;
+    // The home page answers (no key page) — not the DOWN's verdict. Its own chain (D-029) is counted per
+    // location; any other trigger isn't in the HTTP result, so it is named, as `roundVerdict` does.
+    const s = d.stillFailing;
+    if (s.code === 'blocked_unverified') return `Home page ${stillWhat(s)} → PROBLEM (${s.trigger})`;
+    // Counted as the Latest round card counts them: a location out of the round is left out (spec-checker M3).
+    const at = latestRoundAt(d);
+    const fresh = d.locations.filter(
+      (l) =>
+        l.latest && (!at || !l.latest.at || Date.parse(at) - Date.parse(l.latest.at) < STALE_LOCATION_MS),
+    );
+    const n = fresh.length;
+    if (s.code === 'tls_chain') {
+      // a chain error still answers (D-029)
+      const answers = fresh.filter((l) => ['pass', 'slow', 'chain'].includes(l.latest!.glyph)).length;
+      const chain = fresh.filter((l) => l.latest!.glyph === 'chain').length;
+      return `Home page answers at ${answers} of ${n} · TLS chain error at ${chain} of ${n} → PROBLEM (${s.trigger})`;
+    }
+    const answered = fresh.filter((l) => ['pass', 'slow'].includes(l.latest!.glyph)).length;
+    const still = `${isExpiry(s) ? stillWhat(s) : 'still failing'} → PROBLEM (${s.trigger})`;
+    return n ? `Home page answers at ${answered} of ${n} · ${still}` : still;
   }
   if (d.severity !== 'down' || d.trigger !== 'hard_fail' || d.locations.length === 0) return null;
   const both = d.locations.filter(
@@ -570,6 +607,19 @@ export function shortSpan(fromIso: string, toIso: string, now: Date): string {
   const b = shortWhen(toIso, now);
   const withDay = a.includes(' ') && !b.includes(' ') ? formatWeekdayTime(to) : b;
   return `${a} → ${withDay}`;
+}
+
+/**
+ * What still fails, short: "/booking still failing", the home page's own chain "TLS chain misconfigured",
+ * else the trigger ("Redirect still failing") — the PROBLEM AGAIN's own words can be out of date by now.
+ */
+export function stillWhat(s: NonNullable<IncidentDetail['stillFailing']>): string {
+  return stillPhrase(s);
+}
+
+/** A cause as a sentence: one full stop, never two. */
+function sentence(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
 /** A DOWN back with a PROBLEM still open (§19.7): when that PROBLEM began — "08:08", "Fri 13 Nov 09:15". */

@@ -167,6 +167,8 @@ describe('Incident page — Resolve (T10, D-033)', () => {
           what: '/booking',
           path: '/booking',
           trigger: 'Key page',
+          code: 'key_page',
+          cause: null,
           downTrigger: 'Hard fail',
           since: at('25T09:35:20'),
           downFrom: at('24T23:41:36'),
@@ -237,6 +239,8 @@ describe('Incident page — Resolve (T10, D-033)', () => {
         what: 'TLS chain misconfigured',
         path: null,
         trigger: 'TLS chain',
+        code: 'tls_chain',
+        cause: null,
         downTrigger: 'Hard fail',
         since: at('25T09:35:20'),
         downFrom: at('24T23:41:36'),
@@ -249,6 +253,109 @@ describe('Incident page — Resolve (T10, D-033)', () => {
     );
     show(d);
     expect(screen.getByText('Home page answers · TLS chain misconfigured.')).toBeInTheDocument();
+    expect(screen.getByText(/its certificate chain still fails/)).toBeInTheDocument();
+  });
+
+  // INC-0081 (Fuji Links, 18 Dec 2026): back at 09:18 redirecting to the shop's temporary address; from
+  // 09:21 the probes pass, while a crawler fetch keeps the Redirect open. Nothing here is a certificate chain.
+  const pass = { text: 'HTTP 200 · 0.6 s', glyph: 'pass' as const };
+  const afterDown = (
+    code: 'redirect' | 'keyword' | 'slow' | 'ssl' | 'blocked_unverified',
+    trigger: string,
+    cause: string | null,
+    failingAt: readonly string[] = [],
+  ) =>
+    detail({
+      state: 'unacked',
+      recoveredAt: null,
+      nowSeverity: 'problem',
+      nowSince: at('25T09:35:20'),
+      locations: (['BKK', 'SIN', 'TYO'] as const).map((location) => ({
+        location,
+        first: { text: 'TLS error', glyph: 'fail' as const },
+        recheck: null,
+        latest: failingAt.includes(location)
+          ? { text: 'Timeout > 30 s', glyph: 'fail' as const, at: at('25T10:06:40') }
+          : { ...pass, at: at('25T10:06:40') },
+      })),
+      stillFailing: {
+        what: 'redirects to fl-8055485.myshopify.example',
+        path: null,
+        trigger,
+        code,
+        cause,
+        downTrigger: 'Hard fail',
+        since: at('25T09:35:20'),
+        downFrom: at('25T09:32:08'),
+        downTo: at('25T09:35:20'),
+        keyPage: null,
+      },
+    });
+
+  it.each([
+    [
+      'redirect',
+      'Redirect',
+      '/ → fl-8055485.myshopify.example · not in this site’s allowlist (as Googlebot)',
+    ],
+    ['keyword', 'Keyword', 'Missing “フジリンクス” on / (BKK, SIN, TYO)'],
+    ['slow', 'Slow', null],
+  ] as const)(
+    'home page back, %s still failing: named, never a certificate chain (INC-0081)',
+    (code, trigger, cause) => {
+      const d = afterDown(code, trigger, cause);
+      expect(incidentSections(d, new Date(NOW)).evidenceSummary).toBe(
+        `Home page answers at 3 of 3 · still failing → PROBLEM (${trigger})`,
+      );
+      show(d);
+      expect(screen.getByText(`Home page answers · ${trigger} still failing.`)).toBeInTheDocument();
+      expect(screen.getByText(`33 min · ${trigger} still failing`)).toBeInTheDocument();
+      expect(screen.getByText(`3/3 pass · ${trigger} still failing → PROBLEM`)).toBeInTheDocument();
+      expect(screen.queryByText(/certificate chain still fails|TLS chain error at/)).toBeNull();
+      // A crawler view or a page change clears at a clean fetch: never "clears after 2 OK rounds".
+      expect(screen.getByText(/needs 2 OK rounds once it clears\.$/)).toBeInTheDocument();
+      // What holds it now, from the home page's monitor; without one, nothing made up.
+      if (cause)
+        expect(
+          screen.getByText(new RegExp(`Still failing: ${cause.replace(/[()]/g, '\\$&')}\\.`)),
+        ).toBeInTheDocument();
+      else expect(screen.queryByText(/Still failing:/)).toBeNull();
+    },
+  );
+
+  it('the evidence line counts the locations that answered, not every row (spec-checker M3)', () => {
+    const d = afterDown('redirect', 'Redirect', null, ['TYO']);
+    expect(incidentSections(d, new Date(NOW)).evidenceSummary).toBe(
+      'Home page answers at 2 of 3 · still failing → PROBLEM (Redirect)',
+    );
+  });
+
+  it('a later round blocked and not verified (D-001): never “Home page answers” (spec-checker N2)', () => {
+    const d = afterDown('blocked_unverified', 'Blocked, not verified', null, ['BKK', 'SIN', 'TYO']);
+    expect(incidentSections(d, new Date(NOW)).evidenceSummary).toBe(
+      'Home page blocked by bot protection · not verified → PROBLEM (Blocked, not verified)',
+    );
+    show(d);
+    expect(screen.getByText('Home page blocked by bot protection · not verified.')).toBeInTheDocument();
+    expect(screen.queryByText(/Home page answers/)).toBeNull();
+  });
+
+  it('back up, still SSL expiring (D-068, §40.2): the timeline’s words, ends at the renewal', () => {
+    const d = afterDown('ssl', 'SSL expiring', 'SSL certificate expires in 10 days (Fri 4 Dec).');
+    expect(incidentSections(d, new Date(NOW)).evidenceSummary).toBe(
+      'Home page answers at 3 of 3 · still SSL expiring → PROBLEM (SSL expiring)',
+    );
+    show(d);
+    expect(screen.getByText('Home page answers · still SSL expiring.')).toBeInTheDocument();
+    expect(screen.getByText('33 min · still SSL expiring')).toBeInTheDocument();
+    expect(screen.getByText('3/3 pass · still SSL expiring → PROBLEM')).toBeInTheDocument();
+    // one full stop, and no OK-round promise
+    expect(
+      screen.getByText(
+        /SSL certificate expires in 10 days \(Fri 4 Dec\)\. The incident stays open for the expiry until it is renewed\.$/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/stays open for the expiry/).textContent).not.toMatch(/OK rounds/);
   });
 
   it('Needs root cause: Resolve opens the dialog; "Resolve incident" waits for a category and what happened', () => {

@@ -308,12 +308,13 @@ export function stillFailingHeader(
   if (!homeBackAt) return { ...plain, cause };
   const path = text(key?.path);
   const trigger = text(p.trigger);
+  const code = trigger && trigger in TRIGGER_LABELS ? (trigger as Trigger) : null;
   const partial = {
     homeBackAt,
     path,
     monitorUrl: text(p.monitorUrl),
-    trigger:
-      trigger && trigger in TRIGGER_LABELS ? TRIGGER_LABELS[trigger as Trigger] : path ? 'Key page' : null,
+    trigger: code ? TRIGGER_LABELS[code] : path ? 'Key page' : null,
+    triggerCode: code,
   };
   // §37.1: short — "VOCA · /booking still failing"; the home page's own certificate chain (no key page)
   // "ENEOS Industrial · TLS chain misconfigured".
@@ -323,6 +324,35 @@ export function stillFailingHeader(
   return what
     ? { title: `${site} · ${what}`, short: what, cause, partial }
     : { title: `${site} has a problem`, cause, partial };
+}
+
+/** What a partial recovery's words are built from (D-087). */
+export interface StillWords {
+  path: string | null;
+  code: Trigger | null;
+  /** "Redirect", "SSL expiring" — the label of `code`. */
+  trigger: string;
+  /** The home page's own chain: "TLS chain misconfigured". */
+  what: string;
+}
+
+/** An SSL / domain expiry still due after the DOWN (D-068): it ends at the renewal, not after OK rounds. */
+export function isExpiry(s: Pick<StillWords, 'code' | 'path'>): boolean {
+  return !s.path && (s.code === 'ssl' || s.code === 'domain');
+}
+
+/**
+ * What still fails, short (D-087): "/booking still failing", the home page's own chain "TLS chain
+ * misconfigured", an expiry "still SSL expiring" (the timeline's "Back up · still …"), blocked "blocked by
+ * bot protection · not verified", else "Redirect still failing". The facts strip, the note's lead and a
+ * title whose cause has changed since the PROBLEM AGAIN all read it.
+ */
+export function stillPhrase(s: StillWords): string {
+  if (s.path) return `${s.path} still failing`;
+  if (s.code === 'tls_chain') return s.what;
+  if (s.code === 'blocked_unverified') return 'blocked by bot protection · not verified';
+  if (isExpiry(s)) return `still ${s.trigger}`;
+  return `${s.trigger} still failing`;
 }
 
 export interface StillFailingHeader {
@@ -336,6 +366,8 @@ export interface StillFailingHeader {
     path: string | null;
     monitorUrl: string | null;
     trigger: string | null;
+    /** The PROBLEM AGAIN's own trigger code: only `tls_chain` is worded as the home page's chain (D-029). */
+    triggerCode: Trigger | null;
   } | null;
 }
 
