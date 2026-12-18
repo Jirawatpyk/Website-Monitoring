@@ -10,6 +10,7 @@ const {
   newestInOrder,
   downTriggerOf,
   incidentAccept,
+  holderOf,
   keyPageRows,
   liveCauseOf,
   locationsOf,
@@ -232,6 +233,34 @@ describe('liveCauseOf — what holds a partial recovery now (INC-0081)', () => {
     ['no row yet: none', null, null],
   ] as const)('%s', (_name, row, expected) => {
     expect(liveCauseOf(row as Parameters<typeof liveCauseOf>[0])).toEqual(expected);
+  });
+});
+
+describe('holderOf — which monitor holds a home-page partial recovery now (D-087)', () => {
+  const redirect = { status: 'problem', trigger: 'redirect', cause: '/ → shop.example (as Googlebot)' };
+  const notFound = {
+    status: 'problem',
+    trigger: 'key_page',
+    cause: 'Home OK · /contact-us → HTTP 404 (BKK, SIN, TYO)',
+  };
+  const ok = { status: 'ok', trigger: null, cause: null };
+  it.each([
+    [
+      'the home page still in a PROBLEM: the home page',
+      redirect,
+      [notFound],
+      { code: 'redirect', cause: redirect.cause },
+    ],
+    [
+      'the home page OK, a key page 404 (INC-0081 after the move): the key page',
+      ok,
+      [ok, notFound],
+      { code: 'key_page', cause: notFound.cause },
+    ],
+    ['the home page OK, every key page OK: none (the event’s words stand)', ok, [ok], null],
+    ['nothing readable (a Viewer): none, never a key page guessed', null, [notFound], null],
+  ] as const)('%s', (_name, home, keys, expected) => {
+    expect(holderOf(home, keys)).toEqual(expected);
   });
 });
 

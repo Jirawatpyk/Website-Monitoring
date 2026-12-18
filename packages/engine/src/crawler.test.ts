@@ -303,13 +303,22 @@ describe('crawlerIssue', () => {
 });
 
 // INC-0081 (Fuji Links, 18 Dec 2026): the site moved to Shopify. The 09:18 round came back from the DOWN
-// with the probes ending on the shop's temporary address (PROBLEM AGAIN · Redirect, no view); from 09:21
-// the probes ended on the site again, while the 09:30 crawler fetch still ended on the temporary address.
-// The incident stayed a PROBLEM until the 10:00 fetch was clean — the monitor's cause then names the view,
-// which the incident page must show instead of the 09:18 words.
+// with the probes ending on the shop's temporary address (PROBLEM AGAIN · Redirect, no view). The probes
+// were clean afterwards and it recovered right after the 10:00 crawler run — a crawler-timed hold, not
+// confirmed on production (the 09:30 fetch's final URL wasn't read). This replays the likely path: a
+// crawler fetch still ending on the temporary address holds the drop, and the monitor's cause then names
+// the view, which the incident page must show instead of the 09:18 words.
 describe('decideSite — INC-0081, a crawler view holds a Redirect after the probes pass', () => {
   const shop = 'https://fl-8055485.myshopify.example/';
   const redirect: MonitorCarry = { ...NEW_MONITOR, status: 'problem', trigger: 'redirect' };
+  // As INC-0081 was: a DOWN incident whose open drop is a PROBLEM (D-023's partial recovery).
+  const open: OpenIncident = {
+    id: 'inc-81',
+    state: 'unacked',
+    severity: 'down',
+    episodeSeverity: 'problem',
+    hasRootCause: false,
+  };
 
   it('09:18: the probes end off the allowlist → a Redirect with no view', () => {
     const d = decideSite(site([monitor('home', all('pass', { finalUrl: shop }))]));

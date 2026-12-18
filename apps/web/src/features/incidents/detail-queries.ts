@@ -261,6 +261,27 @@ export function liveCauseOf(
 }
 
 /**
+ * Which monitor holds a home-page partial recovery now (D-087): the home page while it is in a PROBLEM;
+ * once its own row reads OK, the first key page in one (its own cause, "Home OK · /contact-us → HTTP
+ * 404 …"). Null when nothing can be read (a Viewer, staff-only RLS) or nothing is in a PROBLEM — the
+ * event's words then stand.
+ */
+export function holderOf(
+  home: MonitorStatusRow | MonitorStatusRow[] | null | undefined,
+  keyPages: readonly (MonitorStatusRow | MonitorStatusRow[] | null | undefined)[],
+): { code: Trigger | null; cause: string } | null {
+  const own = liveCauseOf(home);
+  if (own) return own;
+  const homeRow = Array.isArray(home) ? home[0] : home;
+  if (!homeRow) return null;
+  for (const k of keyPages) {
+    const held = liveCauseOf(k);
+    if (held) return { code: held.code ?? 'key_page', cause: held.cause };
+  }
+  return null;
+}
+
+/**
  * What a partial recovery is now (D-087): the home page's monitor as of its last round — trigger, code,
  * cause and short words from that one row — else the PROBLEM AGAIN's. A live trigger other than the
  * event's brings its own words (spec-checker N1: a drop opened as Redirect, now a TLS chain, must not read
@@ -701,7 +722,15 @@ export async function loadIncident(
   // partial recovery its monitor may by now name something else than the event did (INC-0081: a crawler
   // fetch, "(as Googlebot)"). A key page keeps §37.2's "Key page /booking → …"; its checks show live.
   // The trigger travels with it: a drop opened as Redirect whose home page is now Slow says Slow (D-087).
-  const live = still?.partial && !still.partial.path ? liveCauseOf(primary?.monitor_status) : null;
+  // The home page cleared but a key page took over (INC-0081 again: /contact-us 404 after the move) —
+  // name the key page rather than the home page's old trigger.
+  const live =
+    still?.partial && !still.partial.path
+      ? holderOf(
+          primary?.monitor_status,
+          siteMonitors.filter((m) => !m.is_primary).map((m) => m.monitor_status),
+        )
+      : null;
   const view = still
     ? {
         ...built,
