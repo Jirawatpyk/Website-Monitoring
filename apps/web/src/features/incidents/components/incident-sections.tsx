@@ -27,7 +27,7 @@ import {
 } from '@dxt/shared';
 import { GLYPH_LEGEND, GLYPHS, type LocationGlyph } from '@/components/site-cells';
 import type { CheckCell, IncidentDetail } from '../detail-queries';
-import type { TimelineItem } from '../model';
+import { isExpiry, stillPhrase, type TimelineItem } from '../model';
 import { FlapRun } from './flap-run';
 import { PAGE_CHANGE_HOLD_FETCHES } from '@dxt/engine';
 
@@ -614,17 +614,7 @@ export function shortSpan(fromIso: string, toIso: string, now: Date): string {
  * else the trigger ("Redirect still failing") — the PROBLEM AGAIN's own words can be out of date by now.
  */
 export function stillWhat(s: NonNullable<IncidentDetail['stillFailing']>): string {
-  if (s.path) return `${s.path} still failing`;
-  if (s.code === 'tls_chain') return s.what;
-  if (s.code === 'blocked_unverified') return 'blocked by bot protection · not verified';
-  // D-068, as the timeline's "Back up · still SSL expiring"
-  if (isExpiry(s)) return `still ${s.trigger}`;
-  return `${s.trigger} still failing`;
-}
-
-/** An SSL / domain expiry still due after the DOWN (D-068): it ends at the renewal, not after OK rounds. */
-function isExpiry(s: Pick<NonNullable<IncidentDetail['stillFailing']>, 'code' | 'path'>): boolean {
-  return !s.path && (s.code === 'ssl' || s.code === 'domain');
+  return stillPhrase(s);
 }
 
 /** A cause as a sentence: one full stop, never two. */

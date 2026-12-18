@@ -49,6 +49,7 @@ import {
   type EventRow,
   type Gate,
   type ListIncident,
+  stillPhrase,
   type StillFailingHeader,
   type TimelineItem,
 } from './model';
@@ -240,7 +241,7 @@ interface DetailRow extends IncidentRow {
   };
 }
 
-/** The engine's verdict for a monitor after its last judged round (staff-only by RLS, as the page). */
+/** The engine's verdict for a monitor after its last judged round (every active person reads it: `is_staff()`). */
 interface MonitorStatusRow {
   status: string;
   trigger?: string | null;
@@ -263,7 +264,7 @@ export function liveCauseOf(
 /**
  * Which monitor holds a home-page partial recovery now (D-087): the home page while it is in a PROBLEM;
  * once its own row reads OK, the first key page in one (its own cause, "Home OK · /contact-us → HTTP
- * 404 …"). Null when nothing can be read (a Viewer, staff-only RLS) or nothing is in a PROBLEM — the
+ * 404 …"). Null when the engine hasn't written a row yet or nothing is in a PROBLEM — the
  * event's words then stand.
  */
 export function holderOf(
@@ -293,15 +294,22 @@ export function stillWordsOf(
   },
   live: { code: Trigger | null; cause: string } | null,
   fallbackLabel: string,
-): Pick<NonNullable<IncidentDetail['stillFailing']>, 'what' | 'trigger' | 'code' | 'cause'> {
+): Pick<NonNullable<IncidentDetail['stillFailing']>, 'what' | 'trigger' | 'code' | 'cause'> & {
+  /** Only when the cause has changed since the PROBLEM AGAIN: the h1's short words (Tao, 18 Dec /verify). */
+  short: string | null;
+} {
   const p = still.partial;
   const switched = !!live && live.code !== p.triggerCode;
-  return {
-    what: p.path ?? (switched ? live!.cause : still.title.split(' · ').slice(1).join(' · ')),
+  const words = {
+    path: p.path,
+    // a live cause without its location list ("TLS chain misconfigured", as the event's summary reads)
+    what:
+      p.path ??
+      (switched ? live!.cause.replace(/ \([^()]*\)$/, '') : still.title.split(' · ').slice(1).join(' · ')),
     trigger: live?.code ? TRIGGER_LABELS[live.code] : (p.trigger ?? fallbackLabel),
     code: live?.code ?? p.triggerCode,
-    cause: live?.cause ?? still.cause,
   };
+  return { ...words, cause: live?.cause ?? still.cause, short: switched ? stillPhrase(words) : null };
 }
 
 interface CheckRow {
@@ -733,11 +741,17 @@ export async function loadIncident(
           siteMonitors.filter((m) => !m.is_primary && !m.removed_at).map((m) => m.monitor_status),
         )
       : null;
+  const words =
+    still?.partial && current === 'problem'
+      ? stillWordsOf({ ...still, partial: still.partial }, live, TRIGGER_LABELS[i.trigger])
+      : null;
+  // The h1 is the PROBLEM AGAIN's (§19.7) until the cause changes inside the drop; then it says what
+  // still fails now, as the badge does (Tao, 18 Dec /verify: "redirects to …" beside "TLS chain").
   const view = still
     ? {
         ...built,
-        title: still.title,
-        titleShort: still.short ?? null,
+        title: words?.short ? `${i.sites.name} · ${words.short}` : still.title,
+        titleShort: words?.short ?? still.short ?? null,
         cause: live?.cause ?? still.cause ?? built.cause,
       }
     : built;
@@ -772,9 +786,12 @@ export async function loadIncident(
   if (keyChecks?.[1].error) throw new Error(`check_results: ${keyChecks[1].error.message}`);
   const downDrops = drops.filter((d) => d.severity === 'down');
   const stillFailing: IncidentDetail['stillFailing'] =
-    still?.partial && current === 'problem'
+    still?.partial && words
       ? {
-          ...stillWordsOf({ ...still, partial: still.partial }, live, TRIGGER_LABELS[i.trigger]),
+          what: words.what,
+          trigger: words.trigger,
+          code: words.code,
+          cause: words.cause,
           path: still.partial.path,
           downTrigger: downTriggerOf(i.trigger, ladderEvents),
           since: nowSince,

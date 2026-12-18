@@ -326,6 +326,35 @@ export function stillFailingHeader(
     : { title: `${site} has a problem`, cause, partial };
 }
 
+/** What a partial recovery's words are built from (D-087). */
+export interface StillWords {
+  path: string | null;
+  code: Trigger | null;
+  /** "Redirect", "SSL expiring" — the label of `code`. */
+  trigger: string;
+  /** The home page's own chain: "TLS chain misconfigured". */
+  what: string;
+}
+
+/** An SSL / domain expiry still due after the DOWN (D-068): it ends at the renewal, not after OK rounds. */
+export function isExpiry(s: Pick<StillWords, 'code' | 'path'>): boolean {
+  return !s.path && (s.code === 'ssl' || s.code === 'domain');
+}
+
+/**
+ * What still fails, short (D-087): "/booking still failing", the home page's own chain "TLS chain
+ * misconfigured", an expiry "still SSL expiring" (the timeline's "Back up · still …"), blocked "blocked by
+ * bot protection · not verified", else "Redirect still failing". The facts strip, the note's lead and a
+ * title whose cause has changed since the PROBLEM AGAIN all read it.
+ */
+export function stillPhrase(s: StillWords): string {
+  if (s.path) return `${s.path} still failing`;
+  if (s.code === 'tls_chain') return s.what;
+  if (s.code === 'blocked_unverified') return 'blocked by bot protection · not verified';
+  if (isExpiry(s)) return `still ${s.trigger}`;
+  return `${s.trigger} still failing`;
+}
+
 export interface StillFailingHeader {
   title: string;
   /** §37.1: the phone's h1 without the site ("/booking still failing"); the site sits above it. */

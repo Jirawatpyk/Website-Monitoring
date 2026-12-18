@@ -258,7 +258,7 @@ describe('holderOf — which monitor holds a home-page partial recovery now (D-0
       { code: 'key_page', cause: notFound.cause },
     ],
     ['the home page OK, every key page OK: none (the event’s words stand)', ok, [ok], null],
-    ['nothing readable (a Viewer): none, never a key page guessed', null, [notFound], null],
+    ['no home page row yet: none, never a key page guessed', null, [notFound], null],
   ] as const)('%s', (_name, home, keys, expected) => {
     expect(holderOf(home, keys)).toEqual(expected);
   });
@@ -277,29 +277,46 @@ describe('stillWordsOf — one source for the words of a partial recovery (D-087
     cause: '/ → fl-8055485.myshopify.example · not in this site’s allowlist',
     partial,
   };
-  it('no live row (a Viewer, or OK): the PROBLEM AGAIN’s words', () => {
+  it('no live row (none yet, or OK): the PROBLEM AGAIN’s words', () => {
     expect(stillWordsOf(still, null, 'Hard fail')).toEqual({
+      path: null,
       what: 'redirects to fl-8055485.myshopify.example',
       trigger: 'Redirect',
       code: 'redirect',
       cause: still.cause,
+      short: null,
     });
   });
-  it('the same trigger live: its cause, the event’s short words', () => {
+  it('the same trigger live: its cause, the event’s short words, the event’s title (no short)', () => {
     const live = { code: 'redirect' as const, cause: `${still.cause} (as Googlebot)` };
     expect(stillWordsOf(still, live, 'Hard fail')).toMatchObject({
       what: 'redirects to fl-8055485.myshopify.example',
       code: 'redirect',
       cause: live.cause,
+      short: null,
     });
   });
-  it('opened as Redirect, now a TLS chain: every word from the live row, no “redirects to” (N1)', () => {
+  it('opened as Redirect, now a TLS chain: every word from the live row, the h1 too (N1, /verify E)', () => {
     const live = { code: 'tls_chain' as const, cause: 'TLS chain misconfigured (BKK, SIN, TYO)' };
     expect(stillWordsOf(still, live, 'Hard fail')).toEqual({
-      what: live.cause,
+      path: null,
+      what: 'TLS chain misconfigured',
       trigger: 'TLS chain',
       code: 'tls_chain',
       cause: live.cause,
+      short: 'TLS chain misconfigured',
     });
+  });
+  it.each([
+    [
+      'a key page took over',
+      'key_page',
+      'Home OK · /contact-us → HTTP 404 (BKK, SIN, TYO)',
+      'Key page still failing',
+    ],
+    ['now slow', 'slow', 'p50 6.2 s over 5 s (3 rounds)', 'Slow still failing'],
+    ['now the SSL expiry', 'ssl', 'SSL certificate expires in 10 days (Mon 28 Dec)', 'still SSL expiring'],
+  ] as const)('opened as Redirect, %s: the h1 says so', (_name, code, cause, short) => {
+    expect(stillWordsOf(still, { code, cause }, 'Hard fail').short).toBe(short);
   });
 });
