@@ -121,6 +121,14 @@ export interface IncidentDetail {
     path: string | null;
     /** "Key page" — what the incident is now; `downTrigger` is the DOWN's ("Hard fail"). */
     trigger: string;
+    /** Its code: only `tls_chain` is worded as the home page's own certificate chain (D-029). */
+    code: Trigger | null;
+    /**
+     * What holds it now, as the home page's monitor says it this round ("/ → x.example · not in this
+     * site's allowlist (as Googlebot)") — it can differ from the PROBLEM AGAIN's words (INC-0081: a
+     * crawler fetch held a Redirect after the probes passed). Null without one.
+     */
+    cause: string | null;
     downTrigger: string;
     /** When the home page came back (ISO). */
     since: string;
@@ -229,6 +237,18 @@ interface DetailRow extends IncidentRow {
   sites: IncidentRow['sites'] & {
     clients: { am_user_id: string | null; name: string; language: string; is_internal: boolean } | null;
   };
+}
+
+/** The engine's verdict for a monitor after its last judged round (staff-only by RLS, as the page). */
+interface MonitorStatusRow {
+  status: string;
+  cause: string | null;
+}
+
+/** The home page's own PROBLEM cause this round, or null when it isn't in a PROBLEM. */
+export function liveCauseOf(ms: MonitorStatusRow | MonitorStatusRow[] | null | undefined): string | null {
+  const row = Array.isArray(ms) ? ms[0] : ms;
+  return row?.status === 'problem' && row.cause?.trim() ? row.cause.trim() : null;
 }
 
 interface CheckRow {
@@ -474,7 +494,7 @@ export async function loadIncident(
        root_cause_category, root_cause, root_cause_fix, preventive_action, site_id, monitor_id, l0_user_id, alerted_at, escalation_plan,${restart ? ' ladder_restarted_at,' : ''}
        l0:profiles!incidents_l0_user_id_fkey(is_active, role),
        sites!inner(name, tier, primary_owner_id, backup_owner_id, is_active,
-         monitors(id, url, is_primary, timeout_ms, allowed_redirect_domains),
+         monitors(id, url, is_primary, timeout_ms, allowed_redirect_domains, monitor_status(status, cause)),
          clients(am_user_id, name, language, is_internal))`;
     return db
       .from('incidents')
@@ -502,6 +522,7 @@ export async function loadIncident(
       is_primary: boolean;
       timeout_ms?: number;
       allowed_redirect_domains?: string[];
+      monitor_status?: MonitorStatusRow | MonitorStatusRow[] | null;
     }[]
   ).find((m) => m.is_primary);
   const monitorId = i.monitor_id;
@@ -645,8 +666,16 @@ export async function loadIncident(
     current === 'problem' && i.severity === 'down' && !i.recovered_at
       ? stillFailingHeader(i.sites.name, ladderEvents)
       : null;
+  // The title stays the PROBLEM AGAIN's (§19.7); the cause is what holds the drop now — on a partial
+  // recovery the home page's monitor may name something else than the event did (INC-0081).
+  const nowCause = still?.partial ? liveCauseOf(primary?.monitor_status) : null;
   const view = still
-    ? { ...built, title: still.title, titleShort: still.short ?? null, cause: still.cause ?? built.cause }
+    ? {
+        ...built,
+        title: still.title,
+        titleShort: still.short ?? null,
+        cause: nowCause ?? still.cause ?? built.cause,
+      }
     : built;
   // §37.4: the failing key page's own checks beside the home page's — from its first fail at the
   // partial recovery, and its latest.
@@ -684,6 +713,9 @@ export async function loadIncident(
           what: still.partial.path ?? still.title.split(' · ').slice(1).join(' · '),
           path: still.partial.path,
           trigger: still.partial.trigger ?? TRIGGER_LABELS[i.trigger],
+          code: still.partial.triggerCode,
+          // The home page's monitor as of its last round; a key page holding it leaves the event's words.
+          cause: nowCause ?? still.cause,
           downTrigger: downTriggerOf(i.trigger, ladderEvents),
           since: nowSince,
           downFrom: (downDrops[0]?.start ?? new Date(i.started_at)).toISOString(),

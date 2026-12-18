@@ -308,12 +308,13 @@ export function stillFailingHeader(
   if (!homeBackAt) return { ...plain, cause };
   const path = text(key?.path);
   const trigger = text(p.trigger);
+  const code = trigger && trigger in TRIGGER_LABELS ? (trigger as Trigger) : null;
   const partial = {
     homeBackAt,
     path,
     monitorUrl: text(p.monitorUrl),
-    trigger:
-      trigger && trigger in TRIGGER_LABELS ? TRIGGER_LABELS[trigger as Trigger] : path ? 'Key page' : null,
+    trigger: code ? TRIGGER_LABELS[code] : path ? 'Key page' : null,
+    triggerCode: code,
   };
   // §37.1: short — "VOCA · /booking still failing"; the home page's own certificate chain (no key page)
   // "ENEOS Industrial · TLS chain misconfigured".
@@ -336,6 +337,8 @@ export interface StillFailingHeader {
     path: string | null;
     monitorUrl: string | null;
     trigger: string | null;
+    /** The PROBLEM AGAIN's own trigger code: only `tls_chain` is worded as the home page's chain (D-029). */
+    triggerCode: Trigger | null;
   } | null;
 }
 

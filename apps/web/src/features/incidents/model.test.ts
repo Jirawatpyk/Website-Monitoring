@@ -922,6 +922,7 @@ describe('nowSeverity — what it is now: the drop in progress (§19.7, D-023)',
         path: '/booking',
         monitorUrl: 'https://voca.example/booking',
         trigger: 'Key page',
+        triggerCode: 'key_page',
       },
     });
     // The home page's certificate chain, no key page.

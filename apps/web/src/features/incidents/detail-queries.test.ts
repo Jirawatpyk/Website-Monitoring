@@ -5,7 +5,7 @@ vi.mock('@/server/db', () => ({ serviceDb: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
 vi.mock('@/lib/auth/session', () => ({ getAccess: vi.fn() }));
 
-const { ackInHoursOf, newestInOrder, downTriggerOf, incidentAccept, keyPageRows, locationsOf } =
+const { ackInHoursOf, newestInOrder, downTriggerOf, incidentAccept, keyPageRows, liveCauseOf, locationsOf } =
   await import('./detail-queries');
 
 describe('newestInOrder (the capped timeline, engine-reviewer M1)', () => {
@@ -193,5 +193,18 @@ describe('incidentAccept (S09d, §26.6)', () => {
         nameOf,
       ),
     ).toBeNull();
+  });
+});
+
+describe('liveCauseOf — what holds a partial recovery now (INC-0081)', () => {
+  const googlebot = '/ → fl-8055485.myshopify.example · not in this site’s allowlist (as Googlebot)';
+  it.each([
+    ['the home page in a PROBLEM: its cause', { status: 'problem', cause: googlebot }, googlebot],
+    ['as PostgREST nests it (an array)', [{ status: 'problem', cause: ` ${googlebot} ` }], googlebot],
+    ['OK (a key page holds it): none', { status: 'ok', cause: null }, null],
+    ['a PROBLEM with no words: none', { status: 'problem', cause: '  ' }, null],
+    ['no row yet: none', null, null],
+  ] as const)('%s', (_name, row, expected) => {
+    expect(liveCauseOf(row as Parameters<typeof liveCauseOf>[0])).toBe(expected);
   });
 });
