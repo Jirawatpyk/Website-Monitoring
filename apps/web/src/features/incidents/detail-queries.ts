@@ -49,6 +49,7 @@ import {
   type EventRow,
   type Gate,
   type ListIncident,
+  type StillFailingHeader,
   type TimelineItem,
 } from './model';
 import { loadOnCallNow } from './oncall-now';
@@ -257,6 +258,29 @@ export function liveCauseOf(
   if (row?.status !== 'problem' || !row.cause?.trim()) return null;
   const code = row.trigger && row.trigger in TRIGGER_LABELS ? (row.trigger as Trigger) : null;
   return { code, cause: row.cause.trim() };
+}
+
+/**
+ * What a partial recovery is now (D-087): the home page's monitor as of its last round — trigger, code,
+ * cause and short words from that one row — else the PROBLEM AGAIN's. A live trigger other than the
+ * event's brings its own words (spec-checker N1: a drop opened as Redirect, now a TLS chain, must not read
+ * "redirects to …" beside "certificate chain"). A key page keeps the event's (`live` is null for it).
+ */
+export function stillWordsOf(
+  still: Pick<StillFailingHeader, 'title' | 'cause'> & {
+    partial: NonNullable<StillFailingHeader['partial']>;
+  },
+  live: { code: Trigger | null; cause: string } | null,
+  fallbackLabel: string,
+): Pick<NonNullable<IncidentDetail['stillFailing']>, 'what' | 'trigger' | 'code' | 'cause'> {
+  const p = still.partial;
+  const switched = !!live && live.code !== p.triggerCode;
+  return {
+    what: p.path ?? (switched ? live!.cause : still.title.split(' · ').slice(1).join(' · ')),
+    trigger: live?.code ? TRIGGER_LABELS[live.code] : (p.trigger ?? fallbackLabel),
+    code: live?.code ?? p.triggerCode,
+    cause: live?.cause ?? still.cause,
+  };
 }
 
 interface CheckRow {
@@ -719,15 +743,8 @@ export async function loadIncident(
   const stillFailing: IncidentDetail['stillFailing'] =
     still?.partial && current === 'problem'
       ? {
-          what: still.partial.path ?? still.title.split(' · ').slice(1).join(' · '),
+          ...stillWordsOf({ ...still, partial: still.partial }, live, TRIGGER_LABELS[i.trigger]),
           path: still.partial.path,
-          // The home page's monitor as of its last round, trigger and words together (a key page keeps
-          // the event's).
-          trigger: live?.code
-            ? TRIGGER_LABELS[live.code]
-            : (still.partial.trigger ?? TRIGGER_LABELS[i.trigger]),
-          code: live?.code ?? still.partial.triggerCode,
-          cause: live?.cause ?? still.cause,
           downTrigger: downTriggerOf(i.trigger, ladderEvents),
           since: nowSince,
           downFrom: (downDrops[0]?.start ?? new Date(i.started_at)).toISOString(),

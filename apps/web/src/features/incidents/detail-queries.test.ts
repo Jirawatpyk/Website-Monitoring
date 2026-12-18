@@ -5,8 +5,16 @@ vi.mock('@/server/db', () => ({ serviceDb: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
 vi.mock('@/lib/auth/session', () => ({ getAccess: vi.fn() }));
 
-const { ackInHoursOf, newestInOrder, downTriggerOf, incidentAccept, keyPageRows, liveCauseOf, locationsOf } =
-  await import('./detail-queries');
+const {
+  ackInHoursOf,
+  newestInOrder,
+  downTriggerOf,
+  incidentAccept,
+  keyPageRows,
+  liveCauseOf,
+  locationsOf,
+  stillWordsOf,
+} = await import('./detail-queries');
 
 describe('newestInOrder (the capped timeline, engine-reviewer M1)', () => {
   it('past the cap keeps the newest rows — the ok_two_rounds after 5,000 fillers — in time order', async () => {
@@ -224,5 +232,45 @@ describe('liveCauseOf — what holds a partial recovery now (INC-0081)', () => {
     ['no row yet: none', null, null],
   ] as const)('%s', (_name, row, expected) => {
     expect(liveCauseOf(row as Parameters<typeof liveCauseOf>[0])).toEqual(expected);
+  });
+});
+
+describe('stillWordsOf — one source for the words of a partial recovery (D-087)', () => {
+  const partial = {
+    homeBackAt: '2026-12-18T02:18:01Z',
+    path: null,
+    monitorUrl: 'https://fujilinks.example/',
+    trigger: 'Redirect',
+    triggerCode: 'redirect' as const,
+  };
+  const still = {
+    title: 'Fuji Links · redirects to fl-8055485.myshopify.example',
+    cause: '/ → fl-8055485.myshopify.example · not in this site’s allowlist',
+    partial,
+  };
+  it('no live row (a Viewer, or OK): the PROBLEM AGAIN’s words', () => {
+    expect(stillWordsOf(still, null, 'Hard fail')).toEqual({
+      what: 'redirects to fl-8055485.myshopify.example',
+      trigger: 'Redirect',
+      code: 'redirect',
+      cause: still.cause,
+    });
+  });
+  it('the same trigger live: its cause, the event’s short words', () => {
+    const live = { code: 'redirect' as const, cause: `${still.cause} (as Googlebot)` };
+    expect(stillWordsOf(still, live, 'Hard fail')).toMatchObject({
+      what: 'redirects to fl-8055485.myshopify.example',
+      code: 'redirect',
+      cause: live.cause,
+    });
+  });
+  it('opened as Redirect, now a TLS chain: every word from the live row, no “redirects to” (N1)', () => {
+    const live = { code: 'tls_chain' as const, cause: 'TLS chain misconfigured (BKK, SIN, TYO)' };
+    expect(stillWordsOf(still, live, 'Hard fail')).toEqual({
+      what: live.cause,
+      trigger: 'TLS chain',
+      code: 'tls_chain',
+      cause: live.cause,
+    });
   });
 });

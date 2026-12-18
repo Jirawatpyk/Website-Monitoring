@@ -460,6 +460,11 @@ function StillFailingNote({ detail: d }: { detail: IncidentDetail }) {
     // up · still SSL expiring"; it ends at the renewal, not after OK rounds.
     lead = `Home page answers · ${stillWhat(s)}.`;
     text = ` The home page has answered since ${since}, so the DOWN ended there.${s.cause ? ` ${sentence(s.cause)}` : ''} The incident stays open for the expiry until it is renewed.`;
+  } else if (s.code === 'blocked_unverified') {
+    // A later round in the same drop blocked with the verifier unavailable (D-001): the home page didn't
+    // answer in it, so the note never says it does (spec-checker N2).
+    lead = `Home page ${stillWhat(s)}.`;
+    text = ` The home page came back at ${since}, so the DOWN ended there; since then bot protection blocked the checks and the browser couldn't verify the page. The incident stays open as a PROBLEM (${s.trigger}) and needs 2 OK rounds once it clears.`;
   } else {
     // Any other trigger on the home page (a redirect, a keyword, slow, a crawler view…): name what holds
     // it now — the monitor's own cause, which can differ from the PROBLEM AGAIN's words (INC-0081, D-087).
@@ -535,12 +540,7 @@ export function evidenceSummary(
     // The home page answers (no key page) — not the DOWN's verdict. Its own chain (D-029) is counted per
     // location; any other trigger isn't in the HTTP result, so it is named, as `roundVerdict` does.
     const s = d.stillFailing;
-    if (s.code === 'tls_chain') {
-      const latest = d.locations.filter((l) => l.latest);
-      const n = latest.length;
-      const chain = latest.filter((l) => l.latest!.glyph === 'chain').length;
-      return `Home page answers at ${n} of ${n} · TLS chain error at ${chain} of ${n} → PROBLEM (${s.trigger})`;
-    }
+    if (s.code === 'blocked_unverified') return `Home page ${stillWhat(s)} → PROBLEM (${s.trigger})`;
     // Counted as the Latest round card counts them: a location out of the round is left out (spec-checker M3).
     const at = latestRoundAt(d);
     const fresh = d.locations.filter(
@@ -548,6 +548,12 @@ export function evidenceSummary(
         l.latest && (!at || !l.latest.at || Date.parse(at) - Date.parse(l.latest.at) < STALE_LOCATION_MS),
     );
     const n = fresh.length;
+    if (s.code === 'tls_chain') {
+      // a chain error still answers (D-029)
+      const answers = fresh.filter((l) => ['pass', 'slow', 'chain'].includes(l.latest!.glyph)).length;
+      const chain = fresh.filter((l) => l.latest!.glyph === 'chain').length;
+      return `Home page answers at ${answers} of ${n} · TLS chain error at ${chain} of ${n} → PROBLEM (${s.trigger})`;
+    }
     const answered = fresh.filter((l) => ['pass', 'slow'].includes(l.latest!.glyph)).length;
     const still = `${isExpiry(s) ? stillWhat(s) : 'still failing'} → PROBLEM (${s.trigger})`;
     return n ? `Home page answers at ${answered} of ${n} · ${still}` : still;
@@ -610,6 +616,7 @@ export function shortSpan(fromIso: string, toIso: string, now: Date): string {
 export function stillWhat(s: NonNullable<IncidentDetail['stillFailing']>): string {
   if (s.path) return `${s.path} still failing`;
   if (s.code === 'tls_chain') return s.what;
+  if (s.code === 'blocked_unverified') return 'blocked by bot protection · not verified';
   // D-068, as the timeline's "Back up · still SSL expiring"
   if (isExpiry(s)) return `still ${s.trigger}`;
   return `${s.trigger} still failing`;

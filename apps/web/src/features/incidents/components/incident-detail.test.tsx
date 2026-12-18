@@ -260,7 +260,7 @@ describe('Incident page — Resolve (T10, D-033)', () => {
   // 09:21 the probes pass, while a crawler fetch keeps the Redirect open. Nothing here is a certificate chain.
   const pass = { text: 'HTTP 200 · 0.6 s', glyph: 'pass' as const };
   const afterDown = (
-    code: 'redirect' | 'keyword' | 'slow' | 'ssl',
+    code: 'redirect' | 'keyword' | 'slow' | 'ssl' | 'blocked_unverified',
     trigger: string,
     cause: string | null,
     failingAt: readonly string[] = [],
@@ -328,6 +328,16 @@ describe('Incident page — Resolve (T10, D-033)', () => {
     expect(incidentSections(d, new Date(NOW)).evidenceSummary).toBe(
       'Home page answers at 2 of 3 · still failing → PROBLEM (Redirect)',
     );
+  });
+
+  it('a later round blocked and not verified (D-001): never “Home page answers” (spec-checker N2)', () => {
+    const d = afterDown('blocked_unverified', 'Blocked, not verified', null, ['BKK', 'SIN', 'TYO']);
+    expect(incidentSections(d, new Date(NOW)).evidenceSummary).toBe(
+      'Home page blocked by bot protection · not verified → PROBLEM (Blocked, not verified)',
+    );
+    show(d);
+    expect(screen.getByText('Home page blocked by bot protection · not verified.')).toBeInTheDocument();
+    expect(screen.queryByText(/Home page answers/)).toBeNull();
   });
 
   it('back up, still SSL expiring (D-068, §40.2): the timeline’s words, ends at the renewal', () => {
