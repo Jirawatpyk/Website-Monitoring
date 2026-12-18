@@ -547,7 +547,7 @@ export async function loadIncident(
        root_cause_category, root_cause, root_cause_fix, preventive_action, site_id, monitor_id, l0_user_id, alerted_at, escalation_plan,${restart ? ' ladder_restarted_at,' : ''}
        l0:profiles!incidents_l0_user_id_fkey(is_active, role),
        sites!inner(name, tier, primary_owner_id, backup_owner_id, is_active,
-         monitors(id, url, is_primary, timeout_ms, allowed_redirect_domains, monitor_status(status, trigger, cause)),
+         monitors(id, url, is_primary, timeout_ms, allowed_redirect_domains, removed_at, monitor_status(status, trigger, cause)),
          clients(am_user_id, name, language, is_internal))`;
     return db
       .from('incidents')
@@ -574,6 +574,7 @@ export async function loadIncident(
     is_primary: boolean;
     timeout_ms?: number;
     allowed_redirect_domains?: string[];
+    removed_at?: string | null;
     monitor_status?: MonitorStatusRow | MonitorStatusRow[] | null;
   }[];
   const primary = siteMonitors.find((m) => m.is_primary);
@@ -728,7 +729,8 @@ export async function loadIncident(
     still?.partial && !still.partial.path
       ? holderOf(
           primary?.monitor_status,
-          siteMonitors.filter((m) => !m.is_primary).map((m) => m.monitor_status),
+          // a removed key page keeps its last row; it holds nothing
+          siteMonitors.filter((m) => !m.is_primary && !m.removed_at).map((m) => m.monitor_status),
         )
       : null;
   const view = still
