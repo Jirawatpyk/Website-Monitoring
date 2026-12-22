@@ -2,7 +2,7 @@
 
 | What | Where | Use it for |
 |---|---|---|
-| Design canvas (58 boards) | [claude.ai/artifact/Sqa6gYe5eGqTQtBFmjbyMW](https://claude.ai/artifact/Sqa6gYe5eGqTQtBFmjbyMW) · local copy in `canvas/` | How each screen looks. Open the link in Play mode to click through flows. |
+| Design canvas | [claude.ai/artifact/Sqa6gYe5eGqTQtBFmjbyMW](https://claude.ai/artifact/Sqa6gYe5eGqTQtBFmjbyMW) · local copy in `canvas/` | How each screen looks. Open the link in Play mode to click through flows. |
 | Screen map | [`screens.md`](screens.md) | Board → route → phase → slice → governing spec sections. |
 | Design spec | [`../dxt-monitor-design-spec.md`](../dxt-monitor-design-spec.md) | How screens behave: statuses, escalation, copy, formats. |
 | AURA design system | [`aura.md`](aura.md) · [claude.ai/artifact/X85Noq8acCgW1oryP1vwZq](https://claude.ai/artifact/X85Noq8acCgW1oryP1vwZq) | Components, tokens, icons. |

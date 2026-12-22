@@ -16,7 +16,7 @@ argument-hint: <BoardName>
 4. **Build.**
    - Follow the folder structure in `apps/web/CLAUDE.md`: a thin `apps/web/src/app/(app)/<route>/page.tsx` (Server Component) that calls `features/<area>/server.ts` and renders components exported from `features/<area>/index.ts`; the UI in `features/<area>/components/` (small `'use client'` parts where needed); queries / actions / schemas in the feature; UI shared by several features in `src/components/`. ESLint `dxt/feature-boundaries` fails deep imports into another feature.
    - Domain rules come from `@dxt/engine`; formatting from `@dxt/shared` (`formatDay`, `formatTime`, `formatDuration`, `formatPercent`, `TRIGGER_LABELS`). Add a helper there (with a test) rather than formatting inline.
-   - Server Actions for mutations: validate with zod, check role, write `audit_log`, hold notifications 10 s for ack/resolve.
+   - Server Actions for mutations: validate with zod, check role, then call the SQL function that makes the change: it writes the `audit_log` row and holds ack / resolve notifications 10 s in the same transaction (`supabase/CLAUDE.md`).
    - Eyebrow, title, meta line per §14.15; one primary button; confirms for destructive actions; loading/empty/no-access states.
 5. **Verify.** `pnpm check`. Run `pnpm dev` and look at the route in the preview browser at 390, 820 and 1440 px, light and dark. Then run the `spec-checker` agent on the board and fix what it finds. When the slice is complete, flip the page's nav item to `live: true` in `apps/web/src/components/app-shell/nav.tsx`.
 6. **Report** what was built, what's stubbed or waiting on data, and anything in the spec that was ambiguous.
