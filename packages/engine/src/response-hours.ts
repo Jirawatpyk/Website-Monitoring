@@ -2,7 +2,8 @@ import { BANGKOK_OFFSET_MS, type ResponseHours } from '@dxt/shared';
 
 /**
  * Response hours (spec §7, §14.14; PRD §4): Tier 2–3 escalation timers count only minutes inside
- * Mon–Fri 09:00–18:00 in Bangkok, skipping company holidays (D-034). An hour is [start, end): 18:00
+ * the organisation's response hours in Bangkok (`ResponseHours`, D-069; Mon–Fri 09:00–18:00 by default),
+ * skipping company holidays (D-034). An hour is [start, end): with the default, 18:00
  * is closed. Bangkok has no daylight saving, so a day is plain UTC+7 arithmetic.
  */
 
