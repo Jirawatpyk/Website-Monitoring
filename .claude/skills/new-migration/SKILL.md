@@ -6,7 +6,7 @@ argument-hint: <short_snake_case_name>
 
 # New migration: $ARGUMENTS
 
-1. Read `supabase/CLAUDE.md`, the PRD §11 row(s) for the tables involved, PRD §3 (roles) and the existing files in `supabase/migrations/` so names and enums stay consistent.
+1. Read `supabase/CLAUDE.md` and the `supabase/docs/` file its table names for every topic the change touches (they don't load by themselves), the PRD §11 row(s) for the tables involved, PRD §3 (roles) and the existing files in `supabase/migrations/` so names and enums stay consistent.
 2. Create the file: `pnpm exec supabase migration new $ARGUMENTS` (never edit an already-applied migration).
 3. Write the SQL:
    - `id uuid primary key default gen_random_uuid()`, `created_at timestamptz not null default now()`, `updated_at` + trigger.

@@ -31,10 +31,12 @@ packages/notifier Google Chat / email message builders
 packages/db       Supabase generated types; `@dxt/db/service` = server-only service-role client
 supabase/         config.toml, migrations/, tests/ (pgTAP), seed.sql (dev sample data only)
 docs/             plan, workflow, decisions, retro log, runbook, PRD, design spec, canvas snapshot, AURA notes, phase0/ captures
-scripts/          repo checks (check-plan-coverage.mjs, check-sql-tests.mjs, check-audit-coverage.mjs, pr-merge.mjs, db-staging.mjs) and the project ESLint plugin `dxt` (eslint/index.mjs: feature-boundaries, design-tokens)
+scripts/          repo checks (check-plan-coverage.mjs, check-sql-tests.mjs, check-audit-coverage.mjs, check-agent-docs.mjs, pr-merge.mjs, db-staging.mjs) and the project ESLint plugin `dxt` (eslint/index.mjs: feature-boundaries, design-tokens)
 ```
 
 Inside `apps/web/src`: `app/` holds thin routes, `features/<area>/` holds each domain's UI, queries, actions and schemas behind two public entries (`index.ts`, `server.ts`), `components/` and `lib/` are shared layers, `server/` runs background work. Full tree and rules: `apps/web/CLAUDE.md` → Folder structure; ESLint `dxt/feature-boundaries` enforces them.
+
+Each folder's `CLAUDE.md` holds the rules of its topic and loads when you open a file there: `apps/web` (+ one per feature and for `src/server`), `apps/vps-agent`, `apps/test-target`, `packages/engine`, `supabase`. The database topics in `supabase/docs/` don't load by themselves: read the one `supabase/CLAUDE.md` names before changing a table or function. How they are written: `docs/workflow.md` → Guides for Claude.
 
 Workspace packages export TypeScript source (`exports: ./src/index.ts`); Next transpiles them, tsup bundles them into the agent. Put logic where it can be reused and tested: pure rules in `packages/engine`, formatting in `packages/shared`, never inside a React component or route handler.
 
@@ -48,6 +50,7 @@ pnpm check               # format + plan coverage + SQL-tests date guard + lint 
 pnpm plan:check          # every FR, board, table and go-live test maps to one slice
 pnpm sql-tests:check     # no `current_date` (UTC) in supabase/tests — use (now() at time zone 'Asia/Bangkok')::date; no `;` in a comment inside a migration's function body
 pnpm audit:check         # every server action / route is in apps/web/audit-coverage.json (audited functions or exempt + reason)
+pnpm agent-docs:check    # Claude's guides (CLAUDE.md, supabase/docs): paths exist, topics not slices, size
 pnpm pr:merge <number>   # squash-merge a PR only if CI `check` + `db` are green on its head (D-008), then wait for the production deploy
 pnpm test                # Vitest in every package that has tests (web: jsdom + Testing Library)
 pnpm test:coverage       # the same tests with coverage thresholds (what CI runs)

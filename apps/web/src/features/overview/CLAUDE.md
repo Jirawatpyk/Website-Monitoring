@@ -1,0 +1,6 @@
+# Overview (`/`)
+
+- **Monitor fault** (D-053, spec §14.4, §15.3): `fault` (`monitorFaultOf`) drives the fault banner (`components/fault-banner.tsx`, desktop and phone), the "statuses as of" meta and the "Heartbeat missed" pill.
+- **Hand check** (D-053 item 5, spec §30): `hand-check.ts` (`handCheckOf`, `sitesOkByHand`) and `components/hand-check-card.tsx` (Loads OK, the Down dialog) sit under the fault banner and follow the sweep fault. The page passes `recordHandCheck` / `openManualIncident` from `features/incidents/server`; what they do: `features/incidents/CLAUDE.md`.
+- **Down again…** (D-055 item 7, spec §31): a row whose incident is recovered (or a D-023 episode) or a PROBLEM gets it (`openIncident.downAgain`). The open incident is the row's line ("Open INC-… · Needs root cause"); the confirm's info lines come from `openIncident.info` (who is @mentioned, the ladder, the client-update due time). The page reads the response hours and the L0 names only for those who may press (staff-only RLS). `byHandOf` (`assemble.ts`) marks a drop reported by hand for the banners, Live issues and the "by hand" status note.
+- **Maintenance card:** `overviewOf` in `features/maintenance`, no buttons.

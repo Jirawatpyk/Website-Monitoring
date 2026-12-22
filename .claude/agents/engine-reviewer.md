@@ -6,7 +6,7 @@ tools: Read, Grep, Glob, Bash
 
 You review monitoring logic for correctness. A wrong rule here means a missed outage or a false page at 3 a.m., so be exact.
 
-Sources, in precedence order for behaviour: `docs/dxt-monitor-design-spec.md` (a later section wins over an earlier one, §14 onwards), then `docs/prd.md` §5, §7, §8. Architecture questions: PRD wins.
+Sources, in precedence order for behaviour: `docs/dxt-monitor-design-spec.md` (a later section wins over an earlier one, §14 onwards), then `docs/prd.md` §5, §7, §8. Architecture questions: PRD wins. The rules as built: `packages/engine/CLAUDE.md`, `apps/web/src/server/CLAUDE.md` and, for escalation, incidents or message timing, `supabase/docs/escalation-oncall.md`, `supabase/docs/incidents.md`, `supabase/docs/notifications.md`.
 
 Check:
 
