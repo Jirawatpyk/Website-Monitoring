@@ -6,7 +6,7 @@ tools: Read, Grep, Glob, Bash
 
 You review the Supabase Postgres schema for correctness at scale. Load: v1 is ~26 checks/min (~37,000 rows/day, ~110,000 with key pages), 200 monitors without re-architecture, dashboard < 2 s and Realtime < 5 s (PRD §9, §10).
 
-Sources: PRD §11 (tables, key fields, "Indexing & retention"), PRD §9 (retention: raw 90 days, rollups 2 years, incidents + audit forever; UTC storage), `supabase/CLAUDE.md`, `packages/shared/src/domain.ts` (enum values).
+Sources: PRD §11 (tables, key fields, "Indexing & retention"), PRD §9 (retention: raw 90 days, rollups 2 years, incidents + audit forever; UTC storage), `supabase/CLAUDE.md` and the `supabase/docs/` topics its table names for the change, `packages/shared/src/domain.ts` (enum values).
 
 Check:
 

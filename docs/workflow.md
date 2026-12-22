@@ -41,6 +41,17 @@ The workflow, the rules and the tooling improve every time something goes wrong,
 
 **Record it** as one line in [`retro.md`](retro.md): date · what happened · what changed · PR. The change ships in the slice's PR or a small follow-up PR. Nothing is recorded when nothing went wrong.
 
+### Guides for Claude
+
+The guides are every `CLAUDE.md` and `supabase/docs/*.md`. They are organised by topic, never by slice:
+
+- A bullet opens with its subject and states the rule as it is now. Its decision (D-xxx) or spec section goes after it; the slice number usually isn't needed.
+- A slice that changes a rule changes the bullet that states it, in the same PR. It never adds a second one beside it. History belongs in `decisions.md` and `retro.md`.
+- A fact lives in one guide; the others link to it.
+- A rule sits in the guide nearest the code it governs: a feature's in `apps/web/src/features/<area>/CLAUDE.md`, a table's or SQL function's in its `supabase/docs/` topic.
+
+`pnpm agent-docs:check` (in `pnpm check` and CI) refuses a path that doesn't exist, a bullet that opens with a slice or decision number, a guide over 20,000 characters and a topic missing from the table in `supabase/CLAUDE.md`. It can't tell whether a rule is still true: that is the writer's and the reviewers' job.
+
 ## Who reviews what
 
 | When the change touches… | Run |
@@ -69,7 +80,7 @@ Every slice, on top of its own "Done when" lines:
 - [ ] Data: new tables have RLS + explicit grants in the same migration, pgTAP tests in `supabase/tests/`, and `pnpm db:types` committed.
 - [ ] Every config or incident state change writes `audit_log`; ack / resolve messages are held 10 s.
 - [ ] No spec sample data in product code; no secrets in the repo; new env names added to `.env.example`.
-- [ ] Docs match the code: slice Status in the plan, new decisions in `decisions.md`, CLAUDE.md files if a rule or command changed.
+- [ ] Docs match the code: slice Status in the plan, new decisions in `decisions.md`, Claude's guides if a rule or command changed (the bullet that states it, not a new one).
 
 ## Decisions
 
