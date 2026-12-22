@@ -1,6 +1,6 @@
 -- check_chain_streaks (spec §21.4, D-029): the trigger on check_results gives the old walk's answer —
 -- per monitor and location, the first TLS chain check after the newest check that isn't one, or none —
--- whatever order the checks arrive in. Equivalence, not the rule against itself (advisor, 15 Nov 2026):
+-- whatever order the checks arrive in. Equivalence, not the rule against itself (15 Nov 2026):
 -- generated sequences of chain errors, passes, blocks, hard fails, rechecks, confirm checks and equal
 -- timestamps, inserted shuffled one by one, compared with the walk computed from the rows. Also: a
 -- partition the partition job makes later has the trigger, the insert never fails for it, staff read it.

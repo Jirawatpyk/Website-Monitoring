@@ -160,7 +160,7 @@ async function confirmsDue(
     const mine = rows.filter((r) => r.monitor_id === m.id);
     // A BKK row may be stamped up to 5 min ahead (the ingest skew): it isn't this round's.
     const inRound = mine.filter((r) => Date.parse(r.checked_at) >= start && Date.parse(r.checked_at) < end);
-    // Only the round just before (D-049's): the read reaches further back for Tier 3 (advisor).
+    // Only the round just before (D-049's): the read reaches further back for Tier 3.
     const before = mine.filter((r) => {
       const t = Date.parse(r.checked_at);
       return t >= start - intervalOf(m.tier) && t < start;

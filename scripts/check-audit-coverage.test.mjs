@@ -200,7 +200,7 @@ test('a re-exported handler or action is an entry too (review)', () => {
   assert.ok(errors.some((e) => e.startsWith('features/demo/actions.ts#quietAction: not in')));
 });
 
-test('the named test must check the function’s own row: one of the codes it writes (advisor)', () => {
+test('the named test must check the function’s own row: one of the codes it writes', () => {
   const dirs = fixture({
     ...BASE,
     'migrations/0002.sql':

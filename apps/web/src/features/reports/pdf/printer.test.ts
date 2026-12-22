@@ -4,7 +4,7 @@ import type { PdfModel } from '../words';
 import { pdfPrinter, withTimeout } from './render';
 
 // The drafts cron prints every changed client in one browser (S20 code review); a failed launch or a
-// crashed browser must cost that one client only (advisor, S20).
+// crashed browser must cost that one client only (S20).
 const model = {} as PdfModel;
 const fakeBrowser = (id: number) => ({ id, close: vi.fn(async () => {}) });
 
