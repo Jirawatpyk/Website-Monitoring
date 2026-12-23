@@ -15,7 +15,13 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # v3 refuses an unattended `db push` without --yes, and a PR's CI skips migrate-production.
+      - dependency-name: supabase
+        update-types: ['version-update:semver-major']
     groups:
+      # These share one Chromium and move together, with apps/vps-agent/deploy/package.json (by hand).
+      playwright:
+        patterns: ['playwright', 'playwright-core', '@playwright/test', '@sparticuz/chromium']
       aura:
         patterns: ['@jirawatpyk/aura-*']
       next-react:

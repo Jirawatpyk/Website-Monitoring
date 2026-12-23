@@ -17,9 +17,7 @@ export function StatusNotFound() {
         description={
           <span className="flex flex-col gap-2">
             <span>Check the link you were sent, or ask your account manager for it.</span>
-            <span lang="th">
-              ไม่พบหน้าสถานะเว็บไซต์ที่ลิงก์นี้ ตรวจสอบลิงก์อีกครั้ง หรือติดต่อผู้ดูแลบัญชีของท่าน
-            </span>
+            <span lang="th">ไม่พบหน้าสถานะเว็บไซต์ที่ลิงก์นี้ ตรวจสอบลิงก์อีกครั้ง หรือติดต่อผู้ดูแลบัญชีของท่าน</span>
           </span>
         }
       />

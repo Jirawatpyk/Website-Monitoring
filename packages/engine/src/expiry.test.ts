@@ -661,9 +661,7 @@ describe('decideSite — expiry outside response hours, and back to it (D-067 it
 
   it('a keyword whose crawler view has no usable fetch holds: no evidence never reads as cleared', () => {
     const stale = new Date(NOW.getTime() - 66 * 60_000);
-    const crawler = [
-      { view: 'googlebot' as const, checkedAt: stale, finalUrl: null, forbidden: ['บาคาร่า'] },
-    ];
+    const crawler = [{ view: 'googlebot' as const, checkedAt: stale, finalUrl: null, forbidden: ['บาคาร่า'] }];
     expect(
       decideSite(
         site([monitor(clean, { carry: heldKeyword, crawler, expiry: fact('2026-10-06', null) })], {
@@ -692,13 +690,10 @@ describe('decideSite — expiry outside response hours, and back to it (D-067 it
     // A real third change still flaps (D-004).
     expect(
       decideSite(
-        site(
-          [monitor(all('pass', { keywordForbidden: ['บาคาร่า'] }), { expiry: fact('2026-10-06', null) })],
-          {
-            open: recovered,
-            ...flips,
-          },
-        ),
+        site([monitor(all('pass', { keywordForbidden: ['บาคาร่า'] }), { expiry: fact('2026-10-06', null) })], {
+          open: recovered,
+          ...flips,
+        }),
       ),
     ).toMatchObject({ kind: 'relapse', trigger: 'keyword', flapping: true });
   });
