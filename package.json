@@ -46,7 +46,7 @@
     "eslint-plugin-react-hooks": "^7.0.0",
     "globals": "^17.15.0",
     "prettier": "^3.10.3",
-    "supabase": "^2.120.0",
+    "supabase": "^2.122.1",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.76.0"
   }
