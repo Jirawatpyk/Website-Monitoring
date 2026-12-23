@@ -242,9 +242,7 @@ describe('decideSite — crawler views', () => {
     const blocked = LOCATIONS.map((l, i) => ({ ...check(l, 'blocked', 1 + i), statusCode: 403 }));
     const loaded = new Map([[R, { state: 'loaded', jobId: 'j1' } as Verification]]);
     const d = decideSite(
-      site([
-        monitor('home', blocked, { verifications: loaded, crawler: [fact({ forbidden: ['บาคาร่า'] })] }),
-      ]),
+      site([monitor('home', blocked, { verifications: loaded, crawler: [fact({ forbidden: ['บาคาร่า'] })] })]),
     );
     expect(d).toMatchObject({ kind: 'problem', trigger: 'keyword', detail: { view: 'googlebot' } });
     expect(
