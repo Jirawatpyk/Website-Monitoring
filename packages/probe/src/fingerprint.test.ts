@@ -61,6 +61,23 @@ describe('fingerprintBuilder (S09d, D-046)', () => {
     expect(b.end()).toEqual(build(html, 'https://site.example/'));
   });
 
+  // As the HTML standard and browsers read them (htmlparser2 12): what a visitor can't see isn't counted.
+  it.each([
+    [
+      'the text inside an iframe is not page content',
+      '<iframe src="https://f.example/"><a href="https://hidden.example/">x</a></iframe><h1>T</h1>',
+      { h1: 'T', scripts: ['f.example'], links: [] },
+    ],
+    [
+      'a self-closed script runs on to its </script>',
+      '<script src="https://s.example/x.js"/><a href="https://hidden.example/">x</a></script><h1>T</h1>',
+      { h1: 'T', scripts: ['s.example'], links: [] },
+    ],
+    ['an h2 ends an h1 left open', '<h1>Main<h2>Sub</h2><p>text</p>', { h1: 'Main', scripts: [], links: [] }],
+  ])('%s', (_, html, expected) => {
+    expect(build(html)).toMatchObject(expected);
+  });
+
   it('caps texts and domain sets', () => {
     const many = Array.from(
       { length: 250 },
