@@ -21,7 +21,9 @@ cd "$next"
 npm install --omit=dev --no-package-lock --ignore-scripts --no-audit --no-fund --loglevel=error
 # --with-deps runs apt, whose needrestart hook restarted the OTHER instance too (12 Oct: a staging
 # release restarted production): suspend it — only this instance restarts, below.
-NEEDRESTART_SUSPEND=1 PLAYWRIGHT_BROWSERS_PATH=/opt/dxt-agent/browsers \
+# Without SKIP_BROWSER_GC Playwright deletes the Chromium of the other instance and of the release
+# kept for a rollback (23 Dec), because both run from folders renamed after their install.
+NEEDRESTART_SUSPEND=1 PLAYWRIGHT_SKIP_BROWSER_GC=1 PLAYWRIGHT_BROWSERS_PATH=/opt/dxt-agent/browsers \
   npx playwright install --with-deps chromium >/dev/null
 chown -R root:root "$next"
 cd /
