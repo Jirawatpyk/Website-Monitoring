@@ -35,7 +35,7 @@ apps/vps-agent/deploy/release.sh staging       # step 7 of docs/workflow.md
 apps/vps-agent/deploy/release.sh production    # after the merge and migrate-production
 ```
 
-`release.sh` builds, copies the bundle, `deploy/package.json` and the unit to the VPS, and runs `deploy/install-release.sh` there: `rsync` into the instance's folder, `npm install --omit=dev --no-package-lock --ignore-scripts` (exact Playwright version, no install scripts), `playwright install --with-deps chromium` into the shared browsers folder (a no-op when that revision is there), `chown root`, then restart that instance and print its journal. A changed unit file is installed only once both instances have a release, because it applies to both. `DXT_VPS` / `DXT_VPS_KEY` override the host and key.
+`release.sh` builds, copies the bundle, `deploy/package.json` and the unit to the VPS, and runs `deploy/install-release.sh` there: `rsync` into the instance's folder, `npm install --omit=dev --no-package-lock --ignore-scripts` (exact Playwright version, no install scripts), `playwright install --with-deps chromium` into the shared browsers folder (a no-op when that revision is there; older revisions stay, about 720 MB each, because the other instance or a rollback may need them — delete one by hand once no release in `/opt/dxt-agent` uses it), `chown root`, then restart that instance and print its journal. A changed unit file is installed only once both instances have a release, because it applies to both. `DXT_VPS` / `DXT_VPS_KEY` override the host and key.
 
 ### Moving from the shared `/opt/dxt-agent` (S04b, once)
 
