@@ -18,6 +18,10 @@ updates:
       # v3 refuses an unattended `db push` without --yes, and a PR's CI skips migrate-production.
       - dependency-name: supabase
         update-types: ['version-update:semver-major']
+      # These leave a page blank when its prefetch fails (vercel/next.js#103027): e2e/navigation.spec.ts
+      # fails on them. None of 16.5.2's advisories applies to this app (docs/retro.md, 24 Dec 2026).
+      - dependency-name: next
+        versions: ['16.5.0', '16.5.1', '16.5.2', '16.5.3']
     groups:
       # These share one Chromium and move together, with apps/vps-agent/deploy/package.json (by hand).
       playwright:
