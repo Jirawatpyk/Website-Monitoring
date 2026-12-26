@@ -32,7 +32,7 @@
     "db:push:staging": "node scripts/db-staging.mjs push",
     "db:reset:staging": "node scripts/db-staging.mjs reset",
     "db:test": "supabase test db",
-    "db:types": "supabase gen types typescript --local > packages/db/src/database.types.ts",
+    "db:types": "supabase gen types typescript > packages/db/src/database.types.ts",
     "prepare": "node scripts/install-git-hooks.mjs",
     "staging:pause": "node scripts/staging-power.mjs pause",
     "staging:resume": "node scripts/staging-power.mjs resume"
@@ -46,7 +46,7 @@
     "eslint-plugin-react-hooks": "^7.0.0",
     "globals": "^17.15.0",
     "prettier": "^3.10.3",
-    "supabase": "^2.122.1",
+    "supabase": "^3.8.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.76.0"
   }

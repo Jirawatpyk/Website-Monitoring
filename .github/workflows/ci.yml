@@ -153,4 +153,5 @@ jobs:
             echo "SUPABASE_PROD_DB_URL is not set yet — skipping."
             exit 0
           fi
-          pnpm exec supabase db push --db-url "$SUPABASE_PROD_DB_URL"
+          # --yes: the CLI refuses an unattended change to a hosted database without it (v3).
+          pnpm exec supabase db push --remote="$SUPABASE_PROD_DB_URL" --yes

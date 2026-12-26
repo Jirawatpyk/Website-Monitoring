@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // Apply migrations to (or rebuild) the STAGING Supabase database without `supabase link`.
 //
-//   pnpm db:push:staging [--dry-run] → supabase db push  --db-url <staging>
-//   pnpm db:reset:staging   → supabase db reset --db-url <staging> --no-seed   (drops everything, reapplies;
-//                             seed.sql is local dev data only — never on staging)
+//   pnpm db:push:staging [--dry-run | --yes] → supabase db push  --remote=<staging>
+//   pnpm db:reset:staging [--yes]            → supabase db reset --remote=<staging> --no-seed
+//                             (drops everything, reapplies; seed.sql is local dev data only — never on staging)
+//
+// The CLI asks before it changes a hosted database. Where nobody can answer (Claude, a pipe) it refuses
+// without --yes, so --yes is the caller's to pass, never added here.
 //
 // The connection string comes from `.env.staging.local` (never committed; template:
 // scripts/db-staging.env.example). The run is refused unless the URL belongs to the staging project
@@ -36,7 +39,7 @@ export function assertStagingUrl(dbUrl, stagingRef, prodRef) {
 }
 
 /** Extra flags a caller may pass through; anything else is refused. */
-const ALLOWED_FLAGS = { push: new Set(['--dry-run']), reset: new Set() };
+const ALLOWED_FLAGS = { push: new Set(['--dry-run', '--yes']), reset: new Set(['--yes']) };
 
 export function buildArgs(command, rawExtra, dbUrl) {
   // pnpm (v7+) forwards a `--` separator to the script: `pnpm db:push:staging -- --dry-run` → ['--', '--dry-run'].
@@ -45,7 +48,8 @@ export function buildArgs(command, rawExtra, dbUrl) {
   if (bad.length) throw new Error(`Unsupported option(s) for ${command}: ${bad.join(' ')}`);
   // seed.sql is local sample data (example.test users, fake sites) — never load it on staging.
   const noSeed = command === 'reset' ? ['--no-seed'] : [];
-  return ['db', command, '--db-url', dbUrl, ...noSeed, ...extra];
+  // One argument: with an empty or detached value the CLI could pick another target.
+  return ['db', command, `--remote=${dbUrl}`, ...noSeed, ...extra];
 }
 
 /**
@@ -69,7 +73,7 @@ function resolveCliBin() {
 function main() {
   const command = process.argv[2];
   if (command !== 'push' && command !== 'reset') {
-    console.error('Usage: node scripts/db-staging.mjs <push [--dry-run] | reset>');
+    console.error('Usage: node scripts/db-staging.mjs <push [--dry-run | --yes] | reset [--yes]>');
     process.exit(2);
   }
 
