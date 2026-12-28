@@ -15,7 +15,8 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
-      # v3 refuses an unattended `db push` without --yes, and a PR's CI skips migrate-production.
+      # A major can change how `db push` picks its target or asks, and a PR's CI skips migrate-production:
+      # try it on staging first.
       - dependency-name: supabase
         update-types: ['version-update:semver-major']
       # These leave a page blank when its prefetch fails (vercel/next.js#103027): e2e/navigation.spec.ts

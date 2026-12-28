@@ -56,7 +56,7 @@ Writing here: a bullet opens with its subject, states only the rule as it is now
 
 ## Hosted projects and staging data
 
-- **Staging** only through `pnpm db:push:staging` / `pnpm db:reset:staging` (connection string from `.env.staging.local`, template `scripts/db-staging.env.example`; they refuse the production project). **Production** only through the CI job `migrate-production` on `main`. Never run `supabase link`, and never run `supabase db push` / `db reset` against a hosted project by hand — `.claude/settings.json` denies both (`docs/workflow.md` → Environments).
+- **Staging** only through `pnpm db:push:staging` / `pnpm db:reset:staging` (connection string from `.env.staging.local`, template `scripts/db-staging.env.example`; they refuse the production project). **Production** only through the CI job `migrate-production` on `main`. Never run `supabase link`, and never run `supabase db push` / `db reset` against a hosted project by hand — `.claude/settings.json` denies both, and any `db` / `migration` command with `--remote` (`docs/workflow.md` → Environments).
 - Real addresses, clients, AMs and Chat ids go into each database from the `access/` templates (`allowlist`, `clients`, `chat-ids`); they are never committed.
 - `staging/test-target.sql` (placeholders only, staging only) adds the "Test target" site and primary monitor pointing at `apps/test-target`. Staging resets don't seed, so run it again after `pnpm db:reset:staging`. The monitor looks for "Test target" (`must_contain`), so the target's `keyword-missing` mode gives PROBLEM · Keyword.
 - `staging/reset-test-incident.sql` resolves its open incident for a clean start: a repeat DOWN on an open incident is a relapse (DOWN AGAIN), not a new incident.

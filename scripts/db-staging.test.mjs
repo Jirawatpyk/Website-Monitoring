@@ -59,19 +59,31 @@ test('a password containing the prod ref does not trip the guard', () => {
 });
 
 test('passes --dry-run through for push only, refuses other flags', () => {
-  assert.deepEqual(buildArgs('push', ['--dry-run'], 'URL'), ['db', 'push', '--db-url', 'URL', '--dry-run']);
-  assert.deepEqual(buildArgs('reset', [], 'URL'), ['db', 'reset', '--db-url', 'URL', '--no-seed']);
+  assert.deepEqual(buildArgs('push', ['--dry-run'], 'URL'), ['db', 'push', '--remote=URL', '--dry-run']);
+  assert.deepEqual(buildArgs('reset', [], 'URL'), ['db', 'reset', '--remote=URL', '--no-seed']);
   assert.throws(() => buildArgs('reset', ['--dry-run'], 'URL'), /Unsupported/);
   // pnpm forwards the `--` separator; only a leading one is dropped.
   assert.deepEqual(buildArgs('push', ['--', '--dry-run'], 'URL'), [
     'db',
     'push',
-    '--db-url',
-    'URL',
+    '--remote=URL',
     '--dry-run',
   ]);
   assert.throws(() => buildArgs('push', ['--dry-run', '--'], 'URL'), /Unsupported/);
   assert.throws(() => buildArgs('push', ['--linked'], 'URL'), /Unsupported/);
+});
+
+test('--yes is only ever the caller’s: passed through when given, never added', () => {
+  assert.deepEqual(buildArgs('push', ['--yes'], 'URL'), ['db', 'push', '--remote=URL', '--yes']);
+  assert.deepEqual(buildArgs('reset', ['--yes'], 'URL'), [
+    'db',
+    'reset',
+    '--remote=URL',
+    '--no-seed',
+    '--yes',
+  ]);
+  assert.ok(!buildArgs('push', [], 'URL').includes('--yes'));
+  assert.ok(!buildArgs('reset', [], 'URL').includes('--yes'));
 });
 
 test('starts a JavaScript launcher with node and a native binary directly', () => {
